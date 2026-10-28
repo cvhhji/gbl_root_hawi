@@ -78,6 +78,8 @@
 	SuperFbText.c
 	SuperFbFont.h
 	SuperFbBrowser.c
+	SuperFbImageDisk.h
+	SuperFbImageDisk.c
 
 [Packages]
   AndroidToolsPkg/AndroidToolsPkg.dec
@@ -88,6 +90,7 @@
 	MdeModulePkg/MdeModulePkg.dec
 	QcomModulePkg/QcomModulePkg.dec
 	FatPkg/FatPkg.dec
+	Ext4Pkg/Ext4Pkg.dec
 
 [LibraryClasses]
   AndroidToolsUi
@@ -105,13 +108,9 @@
 	PrintLib
 	MemoryAllocationLib
 	UefiRuntimeServicesTableLib
-	# FAT stack carried inside the image: the boot menu starts these by hand
-	# instead of relying on a DXE dispatcher to do it.
 	UnicodeCollationEngLib
 	DiskIoDxeLib
 	FatDxeLib
-	# Read-only EXT4 driver started the same way, to mount the ext4 persist
-	# partition and expose its \efisp directory as a boot volume.
 	Ext4DxeLib
 
 [LibraryClasses.AARCH64]
@@ -144,7 +143,6 @@
 	gEfiUfsLU7Guid
         gEfiNvme0Guid
 	gEfiFileSystemVolumeLabelInfoIdGuid
-	# Identifies the ESP whose tail holds the boot menu's settings.
 	gEfiPartTypeSystemPartGuid
 
 [Protocols]
@@ -160,7 +158,6 @@
 	gEfiDiskIoProtocolGuid
 	gEfiPartitionInfoProtocolGuid
 	gEfiUsbIoProtocolGuid
-	# USB host controllers connected at menu start and released before fastboot.
 	gEfiUsb2HcProtocolGuid
 	gEfiPciIoProtocolGuid
 	gEfiPlatformInfoProtocolGuid
@@ -171,11 +168,8 @@
 	gEfiPartitionRecordGuid
 	gEfiResetReasonProtocolGuid
 	gQcomRngProtocolGuid
-	# Patched around FAT32 image launches so the boot menu can run unsigned
-	# loaders on an unlocked device.
 	gEfiSecurityArchProtocolGuid
 	gEfiSecurity2ArchProtocolGuid
-	
 
 [FixedPcd]
         gQcomTokenSpaceGuid.EnableMdtpSupport

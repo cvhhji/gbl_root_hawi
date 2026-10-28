@@ -2,7 +2,6 @@
  * Copyright (c) 2026, contributors to the canoe ABL tree.
  * SPDX-License-Identifier: BSD-3-Clause
  */
-
 #include "SuperFbMenu.h"
 
 #include <Library/BaseLib.h>
@@ -27,7 +26,9 @@ SfbFileStore (IN UINTN Slot, IN OUT CHAR8 *Record, IN BOOLEAN Write)
   EFI_FILE_PROTOCOL *Root = NULL;
   EFI_FILE_PROTOCOL *File = NULL;
   EFI_PARTITION_INFO_PROTOCOL *Partition = NULL;
-  BOOLEAN IsDriver = FALSE;
+  BOOLEAN FileBacked = FALSE;
+  CONST CHAR16 *SettingsPath = L"\\SETTINGS.BIN";
+  CONST CHAR8 *Magic = "CANOETEST1";
   CHAR8 Marker[10];
   UINTN Bytes = sizeof (Marker);
   UINT64 InfoBuffer[64];
@@ -42,39 +43,57 @@ SfbFileStore (IN UINTN Slot, IN OUT CHAR8 *Record, IN BOOLEAN Write)
                                        &gEfiPartitionInfoProtocolGuid,
                                        (VOID **)&Partition)) && Partition != NULL &&
       Partition->Type == PARTITION_TYPE_GPT) {
-    IsDriver = (BOOLEAN)(StrnCmp (Partition->Info.Gpt.PartitionName,
-                                  L"DRIVER", 7) == 0);
+    FileBacked = (BOOLEAN)(StrnCmp (Partition->Info.Gpt.PartitionName,
+                                    L"DRIVER", 7) == 0 ||
+                           StrnCmp (Partition->Info.Gpt.PartitionName,
+                                    L"android_esp_", 12) == 0);
   }
+  FileBacked = (BOOLEAN)(FileBacked || SfbIsFatVolume (Loaded->DeviceHandle));
   Status = gBS->HandleProtocol (Loaded->DeviceHandle,
                                &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs);
   if (EFI_ERROR (Status) || Fs == NULL) {
-    return IsDriver ? EFI_DEVICE_ERROR : EFI_UNSUPPORTED;
+    return FileBacked ? EFI_DEVICE_ERROR : EFI_UNSUPPORTED;
   }
   Status = Fs->OpenVolume (Fs, &Root);
-  if (EFI_ERROR (Status)) {
+  if (EFI_ERROR (Status) || Root == NULL) {
+    if (!EFI_ERROR (Status)) {
+      return EFI_DEVICE_ERROR;
+    }
     return Status == EFI_UNSUPPORTED ? EFI_DEVICE_ERROR : Status;
   }
   Status = Root->Open (Root, &File, L"\\CANOETST", EFI_FILE_MODE_READ, 0);
+  if (Status == EFI_NOT_FOUND && FileBacked) {
+    SettingsPath = L"\\EFI\\CANOE\\SETTINGS.BIN";
+    Magic = "CANOESP001";
+    Status = Root->Open (Root, &File, L"\\EFI\\CANOE\\STORE.ID",
+                         EFI_FILE_MODE_READ, 0);
+  }
   if (Status == EFI_NOT_FOUND) {
     Root->Close (Root);
-    return IsDriver ? EFI_VOLUME_CORRUPTED : EFI_UNSUPPORTED;
+    return FileBacked ? EFI_VOLUME_CORRUPTED : EFI_UNSUPPORTED;
   }
-  if (EFI_ERROR (Status)) {
+  if (EFI_ERROR (Status) || File == NULL) {
     Root->Close (Root);
+    if (!EFI_ERROR (Status)) {
+      return EFI_DEVICE_ERROR;
+    }
     return Status == EFI_UNSUPPORTED ? EFI_DEVICE_ERROR : Status;
   }
   Status = File->Read (File, &Bytes, Marker);
   File->Close (File);
   File = NULL;
   if (EFI_ERROR (Status) || Bytes != sizeof (Marker) ||
-      CompareMem (Marker, "CANOETEST1", sizeof (Marker)) != 0) {
+      CompareMem (Marker, Magic, sizeof (Marker)) != 0) {
     Root->Close (Root);
     return EFI_VOLUME_CORRUPTED;
   }
-  Status = Root->Open (Root, &File, L"\\SETTINGS.BIN",
+  Status = Root->Open (Root, &File, (CHAR16 *)SettingsPath,
                        EFI_FILE_MODE_READ | (Write ? EFI_FILE_MODE_WRITE : 0), 0);
   Root->Close (Root);
-  if (EFI_ERROR (Status)) {
+  if (EFI_ERROR (Status) || File == NULL) {
+    if (!EFI_ERROR (Status)) {
+      return EFI_DEVICE_ERROR;
+    }
     return Status == EFI_UNSUPPORTED ? EFI_DEVICE_ERROR : Status;
   }
   Status = File->GetInfo (File, &gEfiFileInfoGuid, &InfoBytes, InfoBuffer);
@@ -157,7 +176,6 @@ SfbReadBlocks (IN EFI_BLOCK_IO_PROTOCOL  *BlockIo,
 #define SFB_ESP_PARTITION_NAME  L"efisp"
 
 #define SFB_ESP_NO_MATCH    0
-#define SFB_ESP_BY_TYPE     1
 #define SFB_ESP_BY_NAME     2
 
 STATIC
@@ -173,11 +191,26 @@ SfbRankEspEntry (IN CONST EFI_PARTITION_ENTRY *Entry)
     return SFB_ESP_BY_NAME;
   }
 
-  if (CompareGuid (&Entry->PartitionTypeGUID, &gEfiPartTypeSystemPartGuid)) {
-    return SFB_ESP_BY_TYPE;
-  }
-
   return SFB_ESP_NO_MATCH;
+}
+
+STATIC
+BOOLEAN
+SfbIsRawEsp (IN EFI_BLOCK_IO_PROTOCOL *Disk, IN EFI_LBA Start)
+{
+  VOID *Buffer = NULL;
+  UINTN Pages = 0;
+  BOOLEAN Raw;
+
+  if (Disk->Media->BlockSize < 512 || Disk->Media->BlockSize > 65536 ||
+      (Disk->Media->BlockSize & (Disk->Media->BlockSize - 1)) != 0 ||
+      EFI_ERROR (SfbReadBlocks (Disk, Start, 1, &Buffer, &Pages))) {
+    return FALSE;
+  }
+  Raw = (BOOLEAN)(((UINT8 *)Buffer)[0] == 'M' &&
+                   ((UINT8 *)Buffer)[1] == 'Z');
+  FreeAlignedPages (Buffer, Pages);
+  return Raw;
 }
 
 STATIC
@@ -247,6 +280,9 @@ SfbFindEspInGpt (IN EFI_BLOCK_IO_PROTOCOL *Disk, OUT UINT64 *PartitionEnd)
       DEBUG ((EFI_D_ERROR, "SFB: ESP candidate too small for the store\n"));
       continue;
     }
+    if (!SfbIsRawEsp (Disk, Entry->StartingLBA)) {
+      continue;
+    }
 
     *PartitionEnd = (Entry->EndingLBA + 1) * BlockSize;
     Status = EFI_SUCCESS;
@@ -296,8 +332,7 @@ SfbFindEspByPartitionInfo (OUT EFI_BLOCK_IO_PROTOCOL **BlockIo,
                                         &gEfiPartitionInfoProtocolGuid,
                                         (VOID **)&Info)) ||
         Info->Type != PARTITION_TYPE_GPT ||
-        !CompareGuid (&Info->Info.Gpt.PartitionTypeGUID,
-                      &gEfiPartTypeSystemPartGuid)) {
+        StrnCmp (Info->Info.Gpt.PartitionName, SFB_ESP_PARTITION_NAME, 6) != 0) {
       continue;
     }
 
@@ -310,6 +345,9 @@ SfbFindEspByPartitionInfo (OUT EFI_BLOCK_IO_PROTOCOL **BlockIo,
 
     Bytes = (Candidate->Media->LastBlock + 1) * Candidate->Media->BlockSize;
     if (Bytes < SFB_STORE_MIN_PARTITION_BYTES) {
+      continue;
+    }
+    if (!SfbIsRawEsp (Candidate, 0)) {
       continue;
     }
 
@@ -545,4 +583,3 @@ SfbStoreWrite (IN UINTN Slot, IN CONST CHAR8 *Text)
 
   return Status;
 }
-
