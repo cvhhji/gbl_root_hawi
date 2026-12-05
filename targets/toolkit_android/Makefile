@@ -1,25 +1,25 @@
-clean:
-	rm -rf build || true
-copy_resources:
-	rm -rf build/toolkit build/toolkit_android.zip
-	mkdir -p build/toolkit
-	mkdir -p build/toolkit/bin
-	cp -r resources/* build/toolkit/
-submodule_uefi: copy_resources
-	cd ../../submodules/uefi && make build && make tools
-	cp ../../submodules/uefi/build/BDS.efi ./build/toolkit/BDS.efi
-	cp ../../submodules/uefi/build/ArbTools.efi ./build/toolkit/efisp/tools/ArbTools.efi
-	cp ../../submodules/uefi/build/BLTools.efi ./build/toolkit/efisp/tools/BLTools.efi
-	cp ../../submodules/uefi/build/RebootTools.efi ./build/toolkit/efisp/tools/RebootTools.efi
-submodule_patcher: copy_resources
-	cd ../../submodules/patcher && make build_android
-	cp ../../submodules/patcher/build/patch_abl_android ./build/toolkit/bin/patch_abl
-submodule_ablfvextractor: copy_resources
-	cd ../../submodules/ablfvextractor && make build_android
-	cp ../../submodules/ablfvextractor/build/extractfv_android ./build/toolkit/bin/extractfv
-build: submodule_uefi submodule_patcher submodule_ablfvextractor
-	python3 ../../tools/strip_comments.py build/toolkit
-	# zip
-	cd build/toolkit && zip -r ../toolkit_android.zip ./
+BOOTMENU_DIR ?= ../../submodules/uefi/build
 
-.PHONY: clean copy_resources submodule_uefi submodule_patcher submodule_ablfvextractor build
+build:
+	rm -rf build/toolkit build/toolkit_android.zip
+	mkdir -p build/toolkit/bin build/toolkit/images
+	cp -r resources/. build/toolkit/
+	$(MAKE) -C ../../submodules/hawi_ta build_android
+	$(MAKE) -C ../../submodules/hawi_image build_android
+	$(MAKE) -C ../../submodules/patcher build_android
+	$(MAKE) -C ../../submodules/ablfvextractor build_android
+	$(MAKE) -C ../../submodules/magisk_tools build_android
+	cp $(BOOTMENU_DIR)/BDS.efi build/toolkit/bds.efi
+	cp $(BOOTMENU_DIR)/ArbTools.efi $(BOOTMENU_DIR)/BLTools.efi $(BOOTMENU_DIR)/RebootTools.efi build/toolkit/efisp/tools/
+	cp ../../submodules/hawi_ta/build/hawi_ta_android build/toolkit/bin/hawi_ta
+	cp ../../submodules/hawi_image/build/hawi_image_android build/toolkit/bin/hawi_image
+	cp ../../submodules/patcher/build/patch_abl_android build/toolkit/bin/patch_abl
+	cp ../../submodules/ablfvextractor/build/extractfv_android build/toolkit/bin/extractfv
+	cp ../../submodules/magisk_tools/build/patch_tools build/toolkit/bin/patch_tools
+	python3 ../../tools/strip_comments.py build/toolkit
+	cd build/toolkit && zip -r ../toolkit_android.zip .
+
+clean:
+	rm -rf build
+
+.PHONY: build clean

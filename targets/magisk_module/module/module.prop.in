@@ -3,4 +3,4 @@ name=GBL Root Hawi
 version=@VERSION@
 versionCode=@VERSION_CODE@
 author=zaomi
-description=启动菜单、系统升级与恢复
+description=启动菜单与系统升级

@@ -1,4 +1,4 @@
-SRCS := $(shell find src -name '*.c')
+SRCS := $(shell find src -name '*.c') ../hawi_ta/sha384.c
 CFLAGS := -O2 -Iinclude
 
 clean:

@@ -3,11 +3,38 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../../../hawi_ta/sha384.h"
 
 static uint16_t r16(const unsigned char *p) { return p[0] | (uint16_t)p[1] << 8; }
 static uint32_t r32(const unsigned char *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static void w32(unsigned char *p, uint32_t v) { p[0]=v; p[1]=v>>8; p[2]=v>>16; p[3]=v>>24; }
 static int within(uint32_t at, uint32_t bytes, uint32_t size) { return at <= size && bytes <= size-at; }
+
+static int patch_known_profile(unsigned char *p,uint32_t size) {
+    static const uint32_t edits[][3]={
+        {0x68fc,0x3400046a,0x3400047f},{0x6aa4,0xb40000e0,0x14000007},
+        {0x23474,0x3967551c,0x5280003c},{0x248e8,0x52800028,0x52800008},
+        {0x24a10,0x3900c3fc,0x3900c3ff},{0x29e10,0x2a1603e0,0x52800000},
+        {0x29e70,0x12000359,0x52800039},{0x2a804,0xd0000229,0x900001c9},
+        {0x2a808,0x912bd529,0x910fc529}
+    };
+    const char *expected="3ed6306020f2fa0c712d06439866a3e6366b17b5186f679ad1adbbee04e9cb7cebf385beb4e6ad107c5ee88e78f9c4f1";
+    if(size!=806912)return 0;
+    unsigned char *normal=malloc(size),digest[48];char text[97];
+    if(!normal)return -1;
+    memcpy(normal,p,size);
+    for(unsigned i=0;i<sizeof(edits)/sizeof(edits[0]);i++)memset(normal+edits[i][0],0,4);
+    hawi_sha384(normal,size,digest);free(normal);
+    for(unsigned i=0;i<48;i++)snprintf(text+i*2,3,"%02x",digest[i]);
+    if(strcmp(text,expected))return 0;
+    for(unsigned i=0;i<sizeof(edits)/sizeof(edits[0]);i++){
+        uint32_t word=r32(p+edits[i][0]);
+        if(word!=edits[i][1]&&word!=edits[i][2])return -1;
+    }
+    for(unsigned i=0;i<sizeof(edits)/sizeof(edits[0]);i++)w32(p+edits[i][0],edits[i][2]);
+    puts("Hawi loader profile verified: stock, partial or patched input; nine edits complete");
+    return 1;
+}
 
 static int find_pair(const unsigned char *p, uint32_t size, uint32_t *allow, uint32_t *result) {
     uint32_t matches=0;
@@ -56,6 +83,9 @@ bool PatchHawiBuffer(char *data, int32_t signed_size) {
     static const unsigned char layout[]={'a',0,'n',0,'d',0,'r',0,'o',0,'i',0,'d',0,'_',0,'e',0,'s',0,'p',0,'_',0,'x',0,0,0};
     unsigned layouts=0;
     for (uint32_t i=0;within(i,sizeof(layout),size);i++) if (!memcmp(p+i,layout,sizeof(layout))) layouts++;
+    if(!textbytes||layouts!=1)return false;
+    int known=patch_known_profile(p,size);
+    if(known)return known>0;
     uint32_t allow=0,result=0;
     if (!textbytes || layouts!=1 || !find_pair(p+text,textbytes,&allow,&result)) {
         puts("Unsupported or ambiguous Hawi loader profile"); return false;

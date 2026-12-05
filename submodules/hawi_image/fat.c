@@ -215,7 +215,7 @@ int hawi_update_menu(int argc,char **argv) {
     int exporting=argc==4 && !strcmp(argv[1],"export-boot");
     editing=!check && !exporting;
     if(!check && !exporting && (argc!=6 || strcmp(argv[1],"qmcs"))) {
-        fprintf(stderr,"Usage: %s settings <new-output>\n       %s check-settings <image>\n       %s geometry <volume>\n       %s export-boot <image> <new-directory>\n       %s qmcs <original-image> <BootMenu.efi> <block-bytes> <new-output>\n",argv[0],argv[0],argv[0],argv[0],argv[0]);return 1;
+        fprintf(stderr,"Usage: %s settings <new-output>\n       %s check-settings <image>\n       %s geometry <volume>\n       %s export-boot <image> <new-directory>\n       %s qmcs <original-image> <bds.efi> <block-bytes> <new-output>\n",argv[0],argv[0],argv[0],argv[0],argv[0]);return 1;
     }
     disk=read_file(argv[2],&bytes);sector=r16(disk+11);spc=disk[13];reserved=r16(disk+14);copies=disk[16];
     root_entries=r16(disk+17);fat_sectors=r16(disk+22);
@@ -269,7 +269,7 @@ int hawi_update_menu(int argc,char **argv) {
        r16(menu+pe+24)!=0x20b || r16(menu+pe+92)!=10)fail("expected AArch64 EFI application");
     uint32_t efi=add(slot,"EFI        ",1,NULL,0);dots(efi,root_cluster);
     uint32_t boot=add(block(efi)+64,"BOOT       ",1,NULL,0);dots(boot,efi);
-    add(block(boot)+64,"BOOTMENUEFI",0,menu,menu_bytes);
+    add(block(boot)+64,"BDS     EFI",0,menu,menu_bytes);
     memcpy(table+fat_sectors*sector,table,fat_sectors*sector);
     if(kind==32) {
         uint32_t info=r16(disk+48),backup=r16(disk+50);

@@ -1139,7 +1139,7 @@ function ksuModuleInfo() {
   return { moduleDir: "/data/adb/modules/gbl_root_hawi" };
 }
 
-const IMAGE_NAMES = ["qmcs", "uefisecapp"];
+const IMAGE_NAMES = ["uefisecapp"];
 
 const state = {
   confirmStep: 0,
@@ -1164,19 +1164,11 @@ const state = {
 const i18n = {
   zh: {
     pageTitle: "GBL Root Hawi",
-    install: "安装启动菜单",
-    restore: "恢复备份",
-    confirmRestore: "确认恢复",
-    restoreStep: "恢复已备份的启动文件和菜单设置。",
-    restoreAgain: "确认后开始恢复。",
-    restoreDone: "恢复完成",
-    restoring: "正在恢复",
-    recoveryRequired: "上次操作未完成，请先恢复备份",
     ksuWebUI: "KernelSU Module WebUI",
     missingBridge: "缺少 WebUI 命令接口",
     invalidModuleInfo: "模块目录无效",
     invalidInitialStatus: "无法读取有效的模块状态与槽位",
-    heroDesc: "管理启动菜单、系统升级保留与恢复。",
+    heroDesc: "管理启动菜单与系统升级。",
     slotStatus: "槽位状态",
     refresh: "刷新",
     languageSwitch: "English",
@@ -1190,27 +1182,27 @@ const i18n = {
     targetSlot: "目标槽位",
     imageCount: "镜像数量",
     taskStatus: "任务状态",
-    flash: "准备另一槽位",
-    bdsTools: "更新菜单和工具",
+    flash: "刷写到另一槽位",
+    bdsTools: "仅更新BDS和工具",
     patchPart: "修补当前槽位分区",
-    confirmBdsTools: "确认更新菜单",
+    confirmBdsTools: "确认更新 BDS/Tools",
     confirmPatchPart: "确认修补分区",
     modalBdsStep1: "更新启动菜单和工具，保留已有设置。",
     modalBdsStep2: "确认后开始更新。",
     modalPatchStep1: (slot) => `将对当前活动槽位 ${slot} 执行勾选的修补操作。调试模式下不会执行实际修补。`,
     modalPatchStep2: "第二次确认：修补分区属于高风险操作，错误会导致系统无法启动，确认后立即执行。",
-    toastStartBdsTools: "菜单更新已启动",
-    toastBdsToolsDone: "菜单更新完成",
+    toastStartBdsTools: "BDS/Tools 更新任务已启动",
+    toastBdsToolsDone: "BDS/Tools 更新任务运行成功",
     clearLog: "清空日志",
-    updateEfisp: "保留启动设置（默认开启）",
-    debugMode: "调试模式（仅生成文件）",
+    updateQmcs: "更新 qmcs（默认开启）",
+    debugMode: "调试模式（仅生成文件，不写入分区）",
     lblPatchVendorBoot: "修补 vendor_boot 分区",
     lblPatchSuper: "修补 super 分区",
     patchMutualTip: "vendor_boot 和 super 仅可选择一项",
     warning: "刷写对象是 bootloader 相关分区，风险较高。开始前请确认镜像与机型严格匹配。",
     imageMap: "镜像映射",
     partition: "分区名",
-    source: "原机文件（目标槽位）",
+    source: "源分区（目标槽位）",
     target: "目标分区",
     action: "操作",
     waiting: "等待读取模块状态",
@@ -1228,7 +1220,7 @@ const i18n = {
     toastStartFlash: "刷写任务已启动",
     toastStartPatch: "分区修补任务已启动",
     toastDebugDone: "调试任务运行成功",
-    toastFlashDone: "处理完成",
+    toastFlashDone: "刷写任务运行成功",
     toastPatchDone: "分区修补任务运行成功",
     toastBlDone: "部分操作未完成，请查看日志",
     toastFailed: "任务执行失败",
@@ -1241,34 +1233,25 @@ const i18n = {
     toastLogBusy: "任务运行中，暂时不能清空日志",
     toastLogCleared: "日志已清空",
     modalStep1Debug: "调试模式：将执行所有处理流程但不刷写分区，生成的文件保存在 tmp 目录。",
-    modalStep1Normal: (slot) => `将为槽位 ${slot} 准备启动文件`,
-    modalStep1PatchOnly: (slot, name) => `第一次确认: 仅对目标槽位 ${slot} 执行 ${name} 修补，不刷写 ABL、不更新 efisp。`,
+    modalStep1Normal: (slot) => `修补并写入目标槽位 ${slot} 的 uefisecapp`,
     modalStep2: "第二次确认: 这是高风险写入操作，错误操作可能导致目标槽位无法启动。确认后将立即开始。",
-    withEfisp: "，保留启动设置。",
-    noEfisp: "，仅处理勾选的分区。",
+    withQmcs: "，并更新 qmcs。",
+    noQmcs: "，不更新 qmcs。",
     withPatch: (name) => `，同步对目标槽位执行 ${name} 修补`,
     confirmSlot: "请确认槽位无误。",
     taskRunning:"任务运行中",
     waitOperate:"等待操作",
-    copyPart:"修补与安装",
+    copyPart:"修补并写入",
     statusReadFail:"状态读取失败",
     startFail:"启动失败"
   },
   en: {
     pageTitle: "GBL Root Hawi",
-    install: "Install Boot Menu",
-    restore: "Restore Backup",
-    confirmRestore: "Confirm Restore",
-    restoreStep: "Restore the saved boot files and menu settings.",
-    restoreAgain: "Restoration starts after confirmation.",
-    restoreDone: "Restore completed",
-    restoring: "Restoring",
-    recoveryRequired: "The last operation was interrupted; restore the backup first",
     ksuWebUI: "KernelSU Module WebUI",
     missingBridge: "WebUI command interface is missing",
     invalidModuleInfo: "Invalid module directory",
     invalidInitialStatus: "Cannot read valid module status and slots",
-    heroDesc: "Manage the boot menu, system updates and recovery.",
+    heroDesc: "Manage the boot menu and system updates.",
     slotStatus: "Slot Status",
     refresh: "Refresh",
     languageSwitch: "中文",
@@ -1282,27 +1265,27 @@ const i18n = {
     targetSlot: "Target Slot",
     imageCount: "Image Count",
     taskStatus: "Task Status",
-    flash: "Prepare Other Slot",
-    bdsTools: "Update Menu and Tools",
+    flash: "Flash To Other Slot",
+    bdsTools: "Update BDS & Tools Only",
     patchPart: "Patch Current Slot",
-    confirmBdsTools: "Confirm Menu Update",
+    confirmBdsTools: "Confirm BDS/Tools Update",
     confirmPatchPart: "Confirm Partition Patch",
     modalBdsStep1: "Update the boot menu and tools, keeping your settings.",
     modalBdsStep2: "The update starts after confirmation.",
     modalPatchStep1: (slot) => `Will patch the current active slot ${slot} with the selected option. Debug mode does not write partitions.`,
     modalPatchStep2: "2nd Confirm: Partition patching is high-risk, bad patch may cause boot failure. Start immediately after confirm.",
-    toastStartBdsTools: "Menu update started",
-    toastBdsToolsDone: "Menu updated",
+    toastStartBdsTools: "BDS/Tools update started",
+    toastBdsToolsDone: "BDS/Tools update task succeeded",
     clearLog: "Clear Log",
-    updateEfisp: "Keep boot setup (enabled by default)",
-    debugMode: "Preview (prepare files only)",
+    updateQmcs: "Update qmcs (on by default)",
+    debugMode: "Debug Mode (prepare files only, no partition writes)",
     lblPatchVendorBoot: "Patch vendor_boot partition",
     lblPatchSuper: "Patch super partition",
     patchMutualTip: "Only one of vendor_boot / super can be selected",
     warning: "Flashing bootloader partitions is high risk. Verify images match your device before starting.",
     imageMap: "Image Mapping",
     partition: "Partition",
-    source: "Device files (target slot)",
+    source: "Source partition (target slot)",
     target: "Target",
     action: "Action",
     waiting: "Waiting for module status",
@@ -1320,7 +1303,7 @@ const i18n = {
     toastStartFlash: "Flash task started",
     toastStartPatch: "Partition patch task started",
     toastDebugDone: "Debug task succeeded",
-    toastFlashDone: "Completed",
+    toastFlashDone: "Flash task succeeded",
     toastPatchDone: "Partition patch task succeeded",
     toastBlDone: "Some steps failed; check the log",
     toastFailed: "Task finished (failed)",
@@ -1333,16 +1316,15 @@ const i18n = {
     toastLogBusy: "Cannot clear log while task is running",
     toastLogCleared: "Log cleared",
     modalStep1Debug: "Debug Mode: All processes run without flashing partitions. Files saved to tmp directory.",
-    modalStep1Normal: (slot) => `Prepare boot files for slot ${slot}`,
-    modalStep1PatchOnly: (slot, name) => `1st Confirm: Patch ${name} on target slot ${slot} only. No ABL flash, no efisp update.`,
+    modalStep1Normal: (slot) => `Patch and flash uefisecapp in target slot ${slot}`,
     modalStep2: "2nd Confirm: This is a high-risk write operation. Wrong action may brick the target slot. Flash will start immediately after confirm.",
-    withEfisp: ", keeping the boot setup.",
-    noEfisp: ", processing only the selected partitions.",
+    withQmcs: ", and update qmcs.",
+    noQmcs: ", qmcs not updated.",
     withPatch: (name) => `, apply ${name} patch to target slot`,
     confirmSlot: "Please confirm slot is correct.",
     taskRunning:"Task Running",
     waitOperate:"Waiting",
-    copyPart:"Prepare and install",
+    copyPart:"Patch and flash",
     statusReadFail:"Status Read Failed",
     startFail:"Start Failed"
   }
@@ -1360,7 +1342,6 @@ const elements = {
   logOutput: document.getElementById("logOutput"),
   flashButton: document.getElementById("flashButton"),
   bdsToolsButton: document.getElementById("bdsToolsButton"),
-  restoreButton: document.getElementById("restoreButton"),
   patchPartButton: document.getElementById("patchPartButton"),
   clearLogButton: document.getElementById("clearLogButton"),
   refreshButton: document.getElementById("refreshButton"),
@@ -1371,7 +1352,7 @@ const elements = {
   confirmText: document.getElementById("confirmText"),
   nextConfirmButton: document.getElementById("nextConfirmButton"),
   cancelConfirmButton: document.getElementById("cancelConfirmButton"),
-  updateEfispCheckbox: document.getElementById("updateEfispCheckbox"),
+  updateQmcsCheckbox: document.getElementById("updateQmcsCheckbox"),
   debugModeCheckbox: document.getElementById("debugModeCheckbox"),
   patchVendorBootCheckbox: document.getElementById("patchVendorBootCheckbox"),
   patchSuperCheckbox: document.getElementById("patchSuperCheckbox"),
@@ -1400,7 +1381,7 @@ function applyLanguage(lang) {
   setText("#lblTargetSlot", t.targetSlot);
   setText("#lblImageCount", t.imageCount);
   setText("#lblTaskStatus", t.taskStatus);
-  setText("#lblUpdateEfisp", t.updateEfisp);
+  setText("#lblUpdateQmcs", t.updateQmcs);
   setText("#lblDebugMode", t.debugMode);
   setText("#lblPatchVendorBoot", t.lblPatchVendorBoot);
   setText("#lblPatchSuper", t.lblPatchSuper);
@@ -1507,9 +1488,9 @@ function renderTable(currentSlot, targetSlot) {
     return;
   }
   elements.imageTableBody.innerHTML = IMAGE_NAMES.map(name => {
-    const suffix = name === "qmcs" ? "" : targetSlot;
+    const suffix = targetSlot;
     const src = `/dev/block/by-name/${name}${suffix}`;
-    const dst = name === "qmcs" ? "qmcs" : `${name}${suffix}`;
+    const dst = `${name}${suffix}`;
     return `<tr><td>${escapeHtml(name)}</td><td class="caption">${escapeHtml(src)}</td><td>${escapeHtml(dst)}</td><td><span class="status-pill ok">${t.copyPart}</span></td></tr>`;
   }).join("");
 }
@@ -1517,8 +1498,6 @@ function renderTable(currentSlot, targetSlot) {
 function localizedTaskMessage(status) {
   const t = i18n[state.lang];
   const message = status.MESSAGE || "";
-  if (status.RECOVERY_REQUIRED === "1") return t.recoveryRequired;
-  if (/恢复完成|restore completed/i.test(message)) return t.restoreDone;
   const slotMatch = message.match(/(当前槽位|Current slot|目标槽位|Target slot)\s*:\s*(_[ab])/i);
   let suffix = "";
   if (slotMatch) {
@@ -1550,8 +1529,7 @@ function hasValidStatus(status) {
   return ((current === "_a" && target === "_b") || (current === "_b" && target === "_a")) &&
     ["idle", "running", "success", "warning", "error"].includes(status.STATE) &&
     ["0", "1"].includes(status.RUNNING) &&
-    ["0", "1"].includes(status.INSTALLED) &&
-    ["0", "1"].includes(status.RECOVERY_REQUIRED);
+    ["0", "1"].includes(status.INSTALLED);
 }
 
 function renderStatus(status) {
@@ -1582,12 +1560,10 @@ function renderStatus(status) {
   else if (st === "warning" || run) elements.stateChip.classList.add("chip-warn");
   elements.slotChip.textContent = (cur !== "-" && tar !== "-") ? `${state.lang === "zh" ? "当前" : "Current"} ${cur} → ${state.lang === "zh" ? "目标" : "Target"} ${tar}` : t.slotUnknown;
   const canOperate = !state.compatibilityError && hasValidStatus(status);
-  const recovery = status.RECOVERY_REQUIRED === "1";
-  elements.flashButton.textContent = status.INSTALLED === "1" ? t.flash : t.install;
-  elements.flashButton.disabled = run || !canOperate || recovery;
-  elements.bdsToolsButton.disabled = run || !canOperate || recovery || status.INSTALLED !== "1";
-  elements.patchPartButton.disabled = run || !canOperate || recovery;
-  elements.restoreButton.disabled = run || !canOperate || !(recovery || status.INSTALLED === "1");
+  elements.flashButton.textContent = t.flash;
+  elements.flashButton.disabled = run || !canOperate || status.INSTALLED !== "1";
+  elements.bdsToolsButton.disabled = run || !canOperate || status.INSTALLED !== "1";
+  elements.patchPartButton.disabled = run || !canOperate || !getSelectedPatchName();
   elements.clearLogButton.disabled = run || !canOperate;
   renderTable(cur, tar);
 }
@@ -1607,7 +1583,6 @@ function notifyTaskFinished(stateStr) {
     if (msg.includes("修补") || normalized.includes("patch")) notification = t.toastPatchDone;
     else if (msg.includes("调试") || normalized.includes("debug")) notification = t.toastDebugDone;
     else if (normalized.includes("bds")) notification = t.toastBdsToolsDone;
-    else if (/恢复完成|restore completed/i.test(msg)) notification = t.restoreDone;
     else notification = t.toastFlashDone;
   } else if (stateStr === "warning") notification = t.toastBlDone;
   else if (stateStr === "error") notification = t.toastFailed;
@@ -1709,10 +1684,7 @@ function openConfirmModal(action) {
   const t = i18n[state.lang];
   state.pendingAction = action;
   state.confirmStep = 1;
-  if (action === "restore") {
-    document.querySelector("#modalTitle").textContent = t.confirmRestore;
-    elements.confirmText.textContent = t.restoreStep;
-  } else if (action === "bds-tools") {
+  if (action === "bds-tools") {
     document.querySelector("#modalTitle").textContent = t.confirmBdsTools;
     elements.confirmText.textContent = t.modalBdsStep1;
     elements.nextConfirmButton.textContent = t.continue;
@@ -1722,19 +1694,17 @@ function openConfirmModal(action) {
     elements.nextConfirmButton.textContent = t.continue;
   } else {
     document.querySelector("#modalTitle").textContent = t.confirmFlash;
-    const tar = state.status?.INSTALLED === "0" ? state.status.CURRENT_SLOT : (state.status?.TARGET_SLOT || "?");
-    const efisp = elements.updateEfispCheckbox?.checked;
+    const tar = state.status?.TARGET_SLOT || "?";
+    const qmcs = elements.updateQmcsCheckbox?.checked;
     const dbg = elements.debugModeCheckbox?.checked;
     const patchName = getSelectedPatchName();
     let msg = "";
 
-    if (!efisp && patchName) {
-      msg = t.modalStep1PatchOnly(tar, patchName);
-    } else if (dbg) {
+    if (dbg) {
       msg = t.modalStep1Debug;
     } else {
       msg = t.modalStep1Normal(tar);
-      msg += efisp ? t.withEfisp : t.noEfisp;
+      msg += qmcs ? t.withQmcs : t.noQmcs;
       if (patchName) msg += t.withPatch(patchName);
       msg += t.confirmSlot;
     }
@@ -1749,12 +1719,7 @@ function openConfirmModal(action) {
 function handleConfirmProgress() {
   const t = i18n[state.lang];
   if (state.confirmStep === 1) {
-    if (state.pendingAction === "restore") {
-      state.confirmStep = 2;
-      elements.confirmText.textContent = t.restoreAgain;
-      elements.nextConfirmButton.textContent = t.restore;
-      return;
-    } else if (state.pendingAction === "bds-tools") {
+    if (state.pendingAction === "bds-tools") {
       state.confirmStep = 2;
       elements.confirmText.textContent = t.modalBdsStep2;
       elements.nextConfirmButton.textContent = state.lang === "zh" ? "开始更新" : "Start Update";
@@ -1778,8 +1743,7 @@ function handleConfirmProgress() {
   }
   const action = state.pendingAction;
   closeConfirmModal();
-  if (action === "restore") startTask("start", "restore", t.restoring);
-  else if (action === "bds-tools") startBdsTools();
+  if (action === "bds-tools") startBdsTools();
   else if(action === "patch-part") startPatchPart();
   else startFlash();
 }
@@ -1823,12 +1787,12 @@ async function startTask(action, arg, message, scope = "", slot = "") {
 
 function startFlash() {
   const t = i18n[state.lang];
-  const efisp = elements.updateEfispCheckbox?.checked;
+  const qmcs = elements.updateQmcsCheckbox?.checked;
   const dbg = elements.debugModeCheckbox?.checked;
-  const baseMode = dbg ? "debug" : (state.status?.INSTALLED === "0" ? "install" : (efisp ? "update-efisp" : "skip-efisp"));
+  const baseMode = dbg ? `debug,qmcs=${qmcs ? "1" : "0"}` : (qmcs ? "update-qmcs" : "skip-qmcs");
   const patchArgs = getPatchArgString();
   const fullMode = patchArgs ? `${baseMode},${patchArgs}` : baseMode;
-  const targetSlot = state.status?.INSTALLED === "0" ? state.status.CURRENT_SLOT : (state.status?.TARGET_SLOT || "?");
+  const targetSlot = state.status?.TARGET_SLOT || "?";
   const startMessage = `${dbg ? t.toastStartDebug : t.toastStartFlash} (${t.targetSlot}: ${targetSlot})`;
 
   return startTask("start", fullMode, startMessage, "target", targetSlot);
@@ -1896,11 +1860,13 @@ function initPatchCheckboxMutual() {
     if (elements.patchVendorBootCheckbox.checked) {
       elements.patchSuperCheckbox.checked = false;
     }
+    if (state.status) renderStatus(state.status);
   });
   elements.patchSuperCheckbox.addEventListener("change", () => {
     if (elements.patchSuperCheckbox.checked) {
       elements.patchVendorBootCheckbox.checked = false;
     }
+    if (state.status) renderStatus(state.status);
   });
 }
 
@@ -1943,7 +1909,6 @@ async function init() {
     elements.taskMessage.textContent = e.message;
     elements.flashButton.disabled = true;
     elements.bdsToolsButton.disabled = true;
-    elements.restoreButton.disabled = true;
     elements.patchPartButton.disabled = true;
     elements.clearLogButton.disabled = true;
     elements.refreshButton.disabled = true;
@@ -1953,7 +1918,6 @@ async function init() {
   elements.refreshButton.addEventListener("click", manualRefresh);
   elements.flashButton.addEventListener("click", () => openConfirmModal("flash"));
   elements.bdsToolsButton.addEventListener("click", () => openConfirmModal("bds-tools"));
-  elements.restoreButton.addEventListener("click", () => openConfirmModal("restore"));
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) schedulePoll(null);
     else manualRefresh();
@@ -1980,7 +1944,7 @@ init();
       <p class="eyebrow" id="lblKsuWebUI">KernelSU Module WebUI</p>
       <h1>GBL Root Hawi</h1>
       <p class="hero-copy" id="heroDesc">
-        管理启动菜单、系统升级保留与恢复。
+        管理启动菜单与系统升级。
       </p>
     </div>
     <div class="hero-meta">
@@ -2025,20 +1989,19 @@ init();
 
       <div class="action-strip">
         <button class="primary-button" id="flashButton" type="button" data-i18n="flash" disabled>刷写到另一槽位</button>
-        <button class="ghost-button" id="bdsToolsButton" type="button" data-i18n="bdsTools" disabled>更新菜单和工具</button>
-        <button class="ghost-button" id="restoreButton" type="button" data-i18n="restore" disabled>恢复备份</button>
+        <button class="ghost-button" id="bdsToolsButton" type="button" data-i18n="bdsTools" disabled>仅更新BDS和工具</button>
         <button class="ghost-button" id="patchPartButton" type="button" data-i18n="patchPart" disabled>修补分区</button>
         <button class="ghost-button" id="clearLogButton" type="button" data-i18n="clearLog" disabled>清空日志</button>
       </div>
 
-      <label class="option-check" for="updateEfispCheckbox">
-        <input id="updateEfispCheckbox" type="checkbox" checked />
-        <span id="lblUpdateEfisp">更新 efisp（默认开启）</span>
+      <label class="option-check" for="updateQmcsCheckbox">
+        <input id="updateQmcsCheckbox" type="checkbox" checked />
+        <span id="lblUpdateQmcs">更新 qmcs（默认开启）</span>
       </label>
 
       <label class="option-check" for="debugModeCheckbox">
         <input id="debugModeCheckbox" type="checkbox" />
-        <span id="lblDebugMode">调试模式（仅处理不刷写，生成的文件保存在 tmp 目录）</span>
+        <span id="lblDebugMode">调试模式（仅生成文件，不写入分区）</span>
       </label>
 
       <label class="option-check" for="patchVendorBootCheckbox">
@@ -2068,7 +2031,7 @@ init();
           <thead>
             <tr>
               <th id="tblPartition">分区名</th>
-              <th id="tblSource">源分区 (当前槽位)</th>
+              <th id="tblSource">源分区（目标槽位）</th>
               <th id="tblTarget">目标分区</th>
               <th id="tblAction">操作</th>
             </tr>

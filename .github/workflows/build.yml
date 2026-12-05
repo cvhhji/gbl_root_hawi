@@ -41,13 +41,13 @@ jobs:
       - name: Package BootMenu
         run: |
           mkdir -p artifacts/bootmenu
-          cp submodules/uefi/build/BDS.efi artifacts/bootmenu/BootMenu.efi
+          cp submodules/uefi/build/BDS.efi artifacts/bootmenu/bds.efi
           cp submodules/uefi/build/*Tools.efi artifacts/bootmenu/
           cp LICENSE NOTICE.md artifacts/bootmenu/
           printf '%s\n' "$GITHUB_SHA" > artifacts/bootmenu/SOURCE_REVISION
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: hawi-bootmenu
+          name: hawi-bds
           path: artifacts/bootmenu
   module:
     needs: [native-ta, bootmenu, windows-check]
@@ -57,11 +57,12 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y clang lld llvm liblzma-dev build-essential zip
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: hawi-bootmenu
+          name: hawi-bds
           path: submodules/uefi/build
-      - run: cp submodules/uefi/build/BootMenu.efi submodules/uefi/build/BDS.efi
+      - run: cp submodules/uefi/build/bds.efi submodules/uefi/build/BDS.efi
       - run: python3 -m pip install tree-sitter-language-pack==1.29.0
       - run: make -C targets/magisk_module build NDK_PATH="$ANDROID_NDK_LATEST_HOME"
+      - run: make -C targets/toolkit_android build NDK_PATH="$ANDROID_NDK_LATEST_HOME"
       - name: Package module
         run: |
           mkdir -p artifacts/module
@@ -72,6 +73,27 @@ jobs:
         with:
           name: hawi-module
           path: artifacts/module
+      - name: Package Android toolkit
+        run: |
+          mkdir -p artifacts/android-toolkit
+          cp targets/toolkit_android/build/toolkit_android.zip artifacts/android-toolkit/gbl_root_hawi_android.zip
+          printf '%s\n' "$GITHUB_SHA" > artifacts/android-toolkit/SOURCE_REVISION
+          cd artifacts/android-toolkit && sha256sum gbl_root_hawi_android.zip > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hawi-android-toolkit
+          path: artifacts/android-toolkit
+      - name: Package source notices
+        run: |
+          mkdir -p artifacts/notices
+          cp LICENSE NOTICE.md artifacts/notices/
+          cp submodules/magisk_tools/build/magisk-src/LICENSE artifacts/notices/Magisk.txt
+          cp submodules/uefi/edk2/License.txt artifacts/notices/EDK2.txt
+          python3 -c 'from pathlib import Path; s=Path("submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/LinuxLoader.c").read_text(); Path("artifacts/notices/Qualcomm.txt").write_text(s.split("#include",1)[0])'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hawi-source-notices
+          path: artifacts/notices
   windows-check:
     needs: native-ta
     runs-on: windows-latest
