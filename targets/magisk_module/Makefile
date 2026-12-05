@@ -24,7 +24,7 @@ build:
 	cp ../../submodules/magisk_tools/build/magisk-src/scripts/module_installer.sh build/module/META-INF/com/google/android/update-binary
 	printf '#MAGISK\n' > build/module/META-INF/com/google/android/updater-script
 	python3 ../../tools/strip_comments.py build/module
-	cd build/module && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+	cd build/module && find . -type f ! -path './META-INF/*' ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 	cd build/module && zip -r ../module_android.zip .
 
 clean:

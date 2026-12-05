@@ -1,4 +1,6 @@
-# GBL Root Hawi 1.1.0
+# GBL Root Hawi 1.1.1
+
+- 修正安装校验清单，兼容模块管理器不解压 META-INF 的安装方式。
 
 - 菜单文件统一为 bds.efi，更新 qmcs 文件路径和启动入口。
 - 安装流程沿用 Canoe 的语言、可选修补及首次安装选择；补齐 Android 工具包和三组 EFI 工具。
