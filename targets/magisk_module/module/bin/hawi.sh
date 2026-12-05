@@ -33,12 +33,35 @@ hawi_menu_mounted() (
 hawi_menu_prepare() {
   if hawi_menu_mounted; then
     [ ! -L "$HAWI_MENU" ] || return 1
+    hawi_menu_check_geometry || return 1
     printf '%s\n' "$HAWI_MENU" >"$HAWI_WORK/qmcs.mounted" || return 1
   elif [ -f "$HAWI_WORK/qmcs.mounted" ] || grep -q " $HAWI_MENU " /proc/mounts; then
     hawi_error 'Menu filesystem is unavailable or read-only'
     return 1
   fi
 }
+hawi_menu_check_geometry() (
+  tool="$MODDIR/bin/hawi_image"
+  [ -x "$tool" ] || tool="$HAWI_STATE/hawi_image"
+  raw_geometry=$("$tool" geometry "$HAWI_BY_NAME/qmcs") || exit 1
+  raw_geometry=$(printf '%s' "$raw_geometry" | tr -d '\r')
+  case "$raw_geometry" in '' | *[!0-9\ ]*) exit 1 ;; esac
+  set -- $raw_geometry
+  [ "$#" = 4 ] || exit 1
+  raw_sector=$1
+  raw_cluster=$2
+  raw_count=$3
+  raw_bytes=$4
+  [ "$raw_sector" = "$(blockdev --getss "$HAWI_BY_NAME/qmcs")" ] &&
+    [ "$raw_bytes" -le "$(blockdev --getsize64 "$HAWI_BY_NAME/qmcs")" ] || exit 1
+  mounted_geometry=$(stat -f -c '%S %b' "$HAWI_MENU") || exit 1
+  set -- $mounted_geometry
+  [ "$#" = 2 ] || exit 1
+  if [ "$raw_cluster" != "$1" ] || [ "$raw_count" != "$2" ]; then
+    hawi_error 'Menu filesystem layout mismatch; offline recovery required'
+    exit 1
+  fi
+)
 hawi_menu_digest() (
   cd "$1" || exit 1
   {
@@ -66,6 +89,7 @@ hawi_restore_menu() (
   source_tree=$1
   phase=$2
   hawi_menu_mounted || exit 1
+  hawi_menu_check_geometry || exit 1
   [ "$(hawi_line "$HAWI_WORK/qmcs.mounted")" = "$HAWI_MENU" ] || exit 1
   for component in EFI efisp; do
     stage="$HAWI_MENU/.hawi-stage-$HAWI_ID-$phase-$component"

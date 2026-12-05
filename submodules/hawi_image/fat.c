@@ -192,12 +192,30 @@ static void export_directory(uint32_t first,int root,const char *path,unsigned d
     }
     free(c.ids);
 }
+static int volume_geometry(const char *path) {
+    uint8_t b[512];FILE *f=fopen(path,"rb");if(!f)fail("cannot read volume header");
+    if(fread(b,1,sizeof(b),f)!=sizeof(b) || fclose(f))fail("volume header read failed");
+    uint32_t ss=r16(b+11),cluster=b[13],res=r16(b+14),nf=b[16],entries=r16(b+17);
+    uint32_t total=r16(b+19),fat=r16(b+22);if(!total)total=r32(b+32);if(!fat)fat=r32(b+36);
+    if((ss!=512 && ss!=1024 && ss!=2048 && ss!=4096) || !cluster || cluster>128 ||
+       (cluster&(cluster-1)) || (uint64_t)cluster*ss>65536 || !res || nf!=2 || !fat ||
+       b[510]!=0x55 || b[511]!=0xaa || !total)fail("invalid volume geometry");
+    uint64_t metadata=(uint64_t)res+(uint64_t)nf*fat+((uint64_t)entries*32+ss-1)/ss;
+    if(metadata>=total || (uint64_t)total*ss>256u*1024*1024)fail("unsupported volume geometry");
+    uint64_t count=(total-metadata)/cluster;
+    uint32_t bits=count<4085?12:count<65525?16:32;
+    uint64_t capacity=bits==12?((count+2)*3+1)/2:(count+2)*(bits/8);
+    if(!count || capacity>(uint64_t)fat*ss || (bits==32 && entries) || (bits!=32 && !entries))fail("invalid volume FAT capacity");
+    printf("%u %u %llu %llu\n",ss,ss*cluster,(unsigned long long)count,(unsigned long long)total*ss);
+    return 0;
+}
 int hawi_update_menu(int argc,char **argv) {
+    if(argc==3 && !strcmp(argv[1],"geometry"))return volume_geometry(argv[2]);
     int check=argc==3 && !strcmp(argv[1],"check-settings");
     int exporting=argc==4 && !strcmp(argv[1],"export-boot");
     editing=!check && !exporting;
     if(!check && !exporting && (argc!=6 || strcmp(argv[1],"qmcs"))) {
-        fprintf(stderr,"Usage: %s settings <new-output>\n       %s check-settings <image>\n       %s export-boot <image> <new-directory>\n       %s qmcs <original-image> <BootMenu.efi> <block-bytes> <new-output>\n",argv[0],argv[0],argv[0],argv[0]);return 1;
+        fprintf(stderr,"Usage: %s settings <new-output>\n       %s check-settings <image>\n       %s geometry <volume>\n       %s export-boot <image> <new-directory>\n       %s qmcs <original-image> <BootMenu.efi> <block-bytes> <new-output>\n",argv[0],argv[0],argv[0],argv[0],argv[0]);return 1;
     }
     disk=read_file(argv[2],&bytes);sector=r16(disk+11);spc=disk[13];reserved=r16(disk+14);copies=disk[16];
     root_entries=r16(disk+17);fat_sectors=r16(disk+22);
