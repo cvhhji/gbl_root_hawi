@@ -1,25 +1,23 @@
-clean:
-	rm -rf build || true
-copy_resources:
-	rm -rf build/toolkit build/toolkit_windows.zip
-	mkdir -p build/toolkit
-	mkdir -p build/toolkit/bin
-	cp -r resources/* build/toolkit/
-submodule_uefi: copy_resources
-	cd ../../submodules/uefi && make build && make tools
-	cp ../../submodules/uefi/build/BDS.efi ./build/toolkit/BDS.efi
-	cp ../../submodules/uefi/build/ArbTools.efi ./build/toolkit/efisp/tools/ArbTools.efi
-	cp ../../submodules/uefi/build/BLTools.efi ./build/toolkit/efisp/tools/BLTools.efi
-	cp ../../submodules/uefi/build/RebootTools.efi ./build/toolkit/efisp/tools/RebootTools.efi
-submodule_patcher: copy_resources
-	cd ../../submodules/patcher && make build_windows
-	cp ../../submodules/patcher/build/patch_abl.exe ./build/toolkit/bin/patch_abl.exe
-submodule_ablfvextractor: copy_resources
-	cd ../../submodules/ablfvextractor && make build_windows
-	cp ../../submodules/ablfvextractor/build/extractfv.exe ./build/toolkit/bin/extractfv.exe
-build: submodule_uefi submodule_patcher submodule_ablfvextractor
-	python3 ../../tools/strip_comments.py build/toolkit
-	# zip
-	cd build/toolkit && zip -r ../toolkit_windows.zip ./
+BOOTMENU_DIR ?= ../../submodules/uefi/build
 
-.PHONY: clean copy_resources submodule_uefi submodule_patcher submodule_ablfvextractor build
+build:
+	rm -rf build/toolkit build/toolkit_windows.zip
+	mkdir -p build/toolkit/bin build/toolkit/images
+	cp -r resources/. build/toolkit/
+	$(MAKE) -C ../../submodules/hawi_ta build_windows
+	$(MAKE) -C ../../submodules/hawi_image build_windows
+	$(MAKE) -C ../../submodules/patcher build_windows
+	$(MAKE) -C ../../submodules/ablfvextractor build_windows
+	cp $(BOOTMENU_DIR)/BDS.efi build/toolkit/bds.efi
+	cp $(BOOTMENU_DIR)/ArbTools.efi $(BOOTMENU_DIR)/BLTools.efi $(BOOTMENU_DIR)/RebootTools.efi build/toolkit/efisp/tools/
+	cp ../../submodules/hawi_ta/build/hawi_ta.exe build/toolkit/bin/hawi_ta.exe
+	cp ../../submodules/hawi_image/build/hawi_image.exe build/toolkit/bin/hawi_image.exe
+	cp ../../submodules/patcher/build/patch_abl.exe build/toolkit/bin/patch_abl.exe
+	cp ../../submodules/ablfvextractor/build/extractfv.exe build/toolkit/bin/extractfv.exe
+	python3 ../../tools/strip_comments.py build/toolkit
+	cd build/toolkit && zip -r ../toolkit_windows.zip .
+
+clean:
+	rm -rf build
+
+.PHONY: build clean

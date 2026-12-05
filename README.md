@@ -1,4 +1,4 @@
-# GBL Root Hawi
+# 伪回锁
 
 基于 [gbl_root_canoe](https://github.com/cvhhji/gbl_root_canoe) 开发，适配 PYB110，沿用菜单交互、主题、语言及单文件 WebUI。
 
@@ -19,7 +19,7 @@ qmcs 通过已挂载文件系统更新，保留原有非启动文件。菜单设
 
 “仅更新BDS和工具”更新 qmcs 菜单及 persist 上的工具与入口，保留 Android 启动文件和菜单设置。“修补当前槽位分区”只执行已选择的 vendor_boot 或 super 操作，两项不能同时选择。
 
-支持原厂、已识别的旧版修补和本项目已修补的输入，重复修补结果一致。未识别或损坏的输入停止处理。临时输入在操作结束后删除；日志和状态放在模块自身 tmp 中，不建立额外备份目录。卸载模块会移除管理工具，已写入的启动文件仍保留。
+支持原厂、已识别的旧版修补和本项目已修补的输入，重复修补结果一致。未识别或损坏的输入停止处理。替换 boot.efi 前保留旧文件为 boot_backup.efi，内容相同时保留现有备用文件。临时输入在操作结束后删除；日志和状态放在模块自身 tmp 中，不建立额外备份目录。卸载模块会移除管理工具，已写入的启动文件仍保留。
 
 模块仅包含安装与运行文件。安装校验通过并完成操作后删除 SHA256SUMS；构建标识、摘要和许可声明在云端源码及构建附件中提供。
 
@@ -28,9 +28,11 @@ qmcs 通过已挂载文件系统更新，保留原有非启动文件。菜单设
 ```sh
 make -C submodules/uefi build tools
 make -C targets/magisk_module build NDK_PATH=/path/to/ndk
+make -C targets/toolkit_linux build
+make -C targets/toolkit_windows build
 make -C targets/toolkit_android build NDK_PATH=/path/to/ndk
 ```
 
-正式模块和 Android 工具包由 GitHub Actions 构建，不包含设备镜像。原生工具支持 Linux、Windows 和 Android；输出镜像必须使用新文件路径。
+GitHub Actions 提供 toolkit_windows、toolkit_linux、toolkit_android 和 magisk_module 四个产物，解压后直接得到运行文件，不包含内层 ZIP 和设备镜像。原生工具支持 Linux、Windows 和 Android；输出镜像必须使用新文件路径。
 
 来源与许可见 [NOTICE.md](NOTICE.md) 和 [LICENSE](LICENSE)。构建、主机测试和设备启动分别验证。

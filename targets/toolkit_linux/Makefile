@@ -1,25 +1,24 @@
-clean:
-	rm -rf build || true
-copy_resources:
-	rm -rf build/toolkit build/toolkit_linux.zip
-	mkdir -p build/toolkit
-	mkdir -p build/toolkit/bin
-	cp -r resources/* build/toolkit/
-submodule_uefi: copy_resources
-	cd ../../submodules/uefi && make build && make tools
-	cp ../../submodules/uefi/build/BDS.efi ./build/toolkit/BDS.efi
-	cp ../../submodules/uefi/build/ArbTools.efi ./build/toolkit/efisp/tools/ArbTools.efi
-	cp ../../submodules/uefi/build/BLTools.efi ./build/toolkit/efisp/tools/BLTools.efi
-	cp ../../submodules/uefi/build/RebootTools.efi ./build/toolkit/efisp/tools/RebootTools.efi
-submodule_patcher: copy_resources
-	cd ../../submodules/patcher && make build
-	cp ../../submodules/patcher/build/patch_abl ./build/toolkit/bin/patch_abl
-submodule_ablfvextractor: copy_resources
-	cd ../../submodules/ablfvextractor && make build
-	cp ../../submodules/ablfvextractor/build/extractfv ./build/toolkit/bin/extractfv
-build: submodule_uefi submodule_patcher submodule_ablfvextractor
-	python3 ../../tools/strip_comments.py build/toolkit
-	# zip
-	cd build/toolkit && zip -r ../toolkit_linux.zip ./
+BOOTMENU_DIR ?= ../../submodules/uefi/build
 
-.PHONY: clean copy_resources submodule_uefi submodule_patcher submodule_ablfvextractor build
+build:
+	rm -rf build/toolkit build/toolkit_linux.zip
+	mkdir -p build/toolkit/bin build/toolkit/images
+	cp -r resources/. build/toolkit/
+	$(MAKE) -C ../../submodules/hawi_ta build
+	$(MAKE) -C ../../submodules/hawi_image build
+	$(MAKE) -C ../../submodules/patcher build
+	$(MAKE) -C ../../submodules/ablfvextractor build
+	cp $(BOOTMENU_DIR)/BDS.efi build/toolkit/bds.efi
+	cp $(BOOTMENU_DIR)/ArbTools.efi $(BOOTMENU_DIR)/BLTools.efi $(BOOTMENU_DIR)/RebootTools.efi build/toolkit/efisp/tools/
+	cp ../../submodules/hawi_ta/build/hawi_ta build/toolkit/bin/hawi_ta
+	cp ../../submodules/hawi_image/build/hawi_image build/toolkit/bin/hawi_image
+	cp ../../submodules/patcher/build/patch_abl build/toolkit/bin/patch_abl
+	cp ../../submodules/ablfvextractor/build/extractfv build/toolkit/bin/extractfv
+	python3 ../../tools/strip_comments.py build/toolkit
+	chmod 0755 build/toolkit/build.sh build/toolkit/bin/*
+	cd build/toolkit && zip -r ../toolkit_linux.zip .
+
+clean:
+	rm -rf build
+
+.PHONY: build clean

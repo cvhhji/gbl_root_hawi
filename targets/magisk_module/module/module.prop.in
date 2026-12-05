@@ -1,6 +1,6 @@
 id=gbl_root_hawi
-name=GBL Root Hawi
+name=伪回锁
 version=@VERSION@
 versionCode=@VERSION_CODE@
 author=zaomi
-description=启动菜单与系统升级
+description=自动刷新bl相关分区到非活动槽位

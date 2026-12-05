@@ -1,4 +1,4 @@
-name: Hawi source build
+name: Build CI
 on:
   push:
     branches: [main]
@@ -7,116 +7,99 @@ on:
 permissions:
   contents: read
 jobs:
-  native-ta:
+  build:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: sudo apt-get update && sudo apt-get install -y clang lld gcc mingw-w64
-      - run: make -C submodules/hawi_ta build build_windows build_android NDK_PATH="$ANDROID_NDK_LATEST_HOME"
-      - run: make -C submodules/hawi_image build build_windows build_android NDK_PATH="$ANDROID_NDK_LATEST_HOME"
-      - run: make -C submodules/patcher build build_windows build_android NDK_PATH="$ANDROID_NDK_LATEST_HOME"
-      - run: submodules/hawi_ta/build/hawi_ta --self-test
-      - name: Package source-built tools
+      - name: Install dependencies
         run: |
-          mkdir -p artifacts/hawi-ta
-          cp submodules/hawi_ta/build/hawi_ta artifacts/hawi-ta/hawi_ta_linux
-          cp submodules/hawi_ta/build/hawi_ta.exe artifacts/hawi-ta/
-          cp submodules/hawi_ta/build/hawi_ta_android artifacts/hawi-ta/
-          cp submodules/hawi_image/build/hawi_image artifacts/hawi-ta/hawi_image_linux
-          cp submodules/hawi_image/build/hawi_image.exe submodules/hawi_image/build/hawi_image_android artifacts/hawi-ta/
-          cp submodules/patcher/build/patch_abl artifacts/hawi-ta/patch_abl_linux
-          cp submodules/patcher/build/patch_abl.exe submodules/patcher/build/patch_abl_android artifacts/hawi-ta/
-          cp LICENSE NOTICE.md artifacts/hawi-ta/
-          printf '%s\n' "$GITHUB_SHA" > artifacts/hawi-ta/SOURCE_REVISION
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm gcc uuid-dev liblzma-dev build-essential mingw-w64 zip
+          python3 -m pip install tree-sitter-language-pack==1.29.0
+          echo "NDK_PATH=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - name: Check module scripts
+        run: |
+          bash -n targets/magisk_module/module/customize.sh
+          bash -n targets/magisk_module/module/bin/bl_flasher.sh
+      - name: Build BDS and EFI tools
+        run: make -C submodules/uefi build tools
+      - name: Build Linux toolkit
+        run: make target_toolkit_linux
+      - name: Build Windows toolkit
+        run: make target_toolkit_windows
+      - name: Build Android toolkit
+        run: make target_toolkit_android
+      - name: Build module
+        run: make target_magisk_module
+      - name: Check Linux tools
+        run: |
+          set -eu
+          toolkit="$PWD/targets/toolkit_linux/build/toolkit"
+          "$toolkit/bin/hawi_ta" --self-test
+          "$toolkit/bin/hawi_image" settings "$RUNNER_TEMP/settings.fat"
+          "$toolkit/bin/hawi_image" check-settings "$RUNNER_TEMP/settings.fat"
+          if "$toolkit/bin/patch_abl" "$RUNNER_TEMP/settings.fat" "$RUNNER_TEMP/invalid.efi"; then exit 1; fi
+          test ! -e "$RUNNER_TEMP/invalid.efi"
+      - name: Unpack artifacts
+        run: |
+          set -eu
+          mkdir -p artifacts/toolkit_linux artifacts/toolkit_windows artifacts/toolkit_android artifacts/magisk_module
+          unzip -q targets/toolkit_linux/build/toolkit_linux.zip -d artifacts/toolkit_linux
+          unzip -q targets/toolkit_windows/build/toolkit_windows.zip -d artifacts/toolkit_windows
+          unzip -q targets/toolkit_android/build/toolkit_android.zip -d artifacts/toolkit_android
+          unzip -q targets/magisk_module/build/module_android.zip -d artifacts/magisk_module
+          chmod 0755 artifacts/toolkit_linux/build.sh artifacts/toolkit_linux/bin/*
+          chmod 0755 artifacts/toolkit_android/build.sh artifacts/toolkit_android/bin/* artifacts/magisk_module/bin/*
+          python3 tools/strip_comments.py artifacts --check
+          . ./VERSION
+          grep -qx "version=$VERSION" artifacts/magisk_module/module.prop
+          grep -qx "versionCode=$VERSION_CODE" artifacts/magisk_module/module.prop
+          cd artifacts/magisk_module && sha256sum -c SHA256SUMS
+      - name: Record build checksums
+        run: |
+          printf '%s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum targets/toolkit_linux/build/toolkit_linux.zip targets/toolkit_windows/build/toolkit_windows.zip targets/toolkit_android/build/toolkit_android.zip targets/magisk_module/build/module_android.zip >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: hawi-ta-tools
-          path: artifacts/hawi-ta
-  bootmenu:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: sudo apt-get update && sudo apt-get install -y clang lld llvm uuid-dev liblzma-dev build-essential
-      - run: make -C submodules/uefi build tools
-      - name: Package BootMenu
-        run: |
-          mkdir -p artifacts/bootmenu
-          cp submodules/uefi/build/BDS.efi artifacts/bootmenu/bds.efi
-          cp submodules/uefi/build/*Tools.efi artifacts/bootmenu/
-          cp LICENSE NOTICE.md artifacts/bootmenu/
-          printf '%s\n' "$GITHUB_SHA" > artifacts/bootmenu/SOURCE_REVISION
+          name: toolkit_linux
+          path: artifacts/toolkit_linux/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: hawi-bds
-          path: artifacts/bootmenu
-  module:
-    needs: [native-ta, bootmenu, windows-check]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: sudo apt-get update && sudo apt-get install -y clang lld llvm liblzma-dev build-essential zip
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: hawi-bds
-          path: submodules/uefi/build
-      - run: cp submodules/uefi/build/bds.efi submodules/uefi/build/BDS.efi
-      - run: python3 -m pip install tree-sitter-language-pack==1.29.0
-      - run: make -C targets/magisk_module build NDK_PATH="$ANDROID_NDK_LATEST_HOME"
-      - run: make -C targets/toolkit_android build NDK_PATH="$ANDROID_NDK_LATEST_HOME"
-      - name: Package module
-        run: |
-          mkdir -p artifacts/module
-          cp targets/magisk_module/build/module_android.zip artifacts/module/gbl_root_hawi.zip
-          printf '%s\n' "$GITHUB_SHA" > artifacts/module/SOURCE_REVISION
-          cd artifacts/module && sha256sum gbl_root_hawi.zip > SHA256SUMS
+          name: toolkit_windows
+          path: artifacts/toolkit_windows/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: hawi-module
-          path: artifacts/module
-      - name: Package Android toolkit
-        run: |
-          mkdir -p artifacts/android-toolkit
-          cp targets/toolkit_android/build/toolkit_android.zip artifacts/android-toolkit/gbl_root_hawi_android.zip
-          printf '%s\n' "$GITHUB_SHA" > artifacts/android-toolkit/SOURCE_REVISION
-          cd artifacts/android-toolkit && sha256sum gbl_root_hawi_android.zip > SHA256SUMS
+          name: toolkit_android
+          path: artifacts/toolkit_android/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: hawi-android-toolkit
-          path: artifacts/android-toolkit
-      - name: Package source notices
-        run: |
-          mkdir -p artifacts/notices
-          cp LICENSE NOTICE.md artifacts/notices/
-          cp submodules/magisk_tools/build/magisk-src/LICENSE artifacts/notices/Magisk.txt
-          cp submodules/uefi/edk2/License.txt artifacts/notices/EDK2.txt
-          python3 -c 'from pathlib import Path; s=Path("submodules/uefi/edk2/QcomModulePkg/Application/LinuxLoader/LinuxLoader.c").read_text(); Path("artifacts/notices/Qualcomm.txt").write_text(s.split("#include",1)[0])'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: hawi-source-notices
-          path: artifacts/notices
+          name: magisk_module
+          path: artifacts/magisk_module/*
   windows-check:
-    needs: native-ta
+    needs: build
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: hawi-ta-tools
-          path: tools
-      - name: Check Windows tool execution
+          name: toolkit_windows
+          path: toolkit
+      - name: Check Windows tools
         shell: pwsh
         run: |
-          & ./tools/hawi_ta.exe --self-test
+          & ./toolkit/bin/hawi_ta.exe --self-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ./tools/hawi_image.exe settings settings.fat
+          & ./toolkit/bin/hawi_image.exe settings settings.fat
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ./tools/hawi_image.exe check-settings settings.fat
+          & ./toolkit/bin/hawi_image.exe check-settings settings.fat
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ./tools/hawi_image.exe export-boot settings.fat exported-boot
+          & ./toolkit/bin/hawi_image.exe export-boot settings.fat exported-boot
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $geometry = & ./tools/hawi_image.exe geometry settings.fat
+          $geometry = & ./toolkit/bin/hawi_image.exe geometry settings.fat
           if ($LASTEXITCODE -ne 0 -or ($geometry -split ' ')[3] -ne '8388608') { throw "Invalid volume geometry" }
-          & ./tools/hawi_image.exe settings settings.fat
+          & ./toolkit/bin/hawi_image.exe settings settings.fat
           if ($LASTEXITCODE -eq 0) { throw "An existing output was overwritten" }
-          & ./tools/patch_abl.exe settings.fat invalid.efi
+          & ./toolkit/bin/patch_abl.exe settings.fat invalid.efi
           if ($LASTEXITCODE -eq 0 -or (Test-Path -LiteralPath invalid.efi)) { throw "An invalid loader was accepted" }
+          & ./toolkit/bin/extractfv.exe -h
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           exit 0

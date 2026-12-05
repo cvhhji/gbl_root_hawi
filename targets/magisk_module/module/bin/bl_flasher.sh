@@ -83,7 +83,7 @@ hawi_put() (
 )
 hawi_entries() (
   existing=$1 defaults=$2 output=$3
-  if [ -f "$existing" ]; then tr -d '\r' <"$existing" | sed '/^[$]Android backup:boot_backup[.]efi$/d' >"$output" || exit 1; else : >"$output"; fi
+  if [ -f "$existing" ]; then tr -d '\r' <"$existing" >"$output" || exit 1; else : >"$output"; fi
   while IFS= read -r line || [ -n "$line" ]; do
     line=$(printf '%s' "$line" | tr -d '\r')
     [ -n "$line" ] || continue
@@ -138,12 +138,15 @@ hawi_write_entry() (
 )
 hawi_apply_files() {
   hawi_menu_mounted && hawi_menu_check_geometry || return 1
+  if [ -f "$HAWI_WORK/efisp/boot.efi" ] && [ -f "$HAWI_DEST/boot.efi" ] &&
+    [ "$(hawi_hash "$HAWI_WORK/efisp/boot.efi")" != "$(hawi_hash "$HAWI_DEST/boot.efi")" ]; then
+    hawi_put "$HAWI_DEST/boot.efi" "$HAWI_DEST/boot_backup.efi" || return 1
+  fi
   for hawi_file in BOOTENTRIES MENU.ID settings.fat boot.efi tools/ENTRIES tools/RebootTools.efi tools/BLTools.efi tools/ArbTools.efi; do
     [ -f "$HAWI_WORK/efisp/$hawi_file" ] || continue
     hawi_put "$HAWI_WORK/efisp/$hawi_file" "$HAWI_DEST/$hawi_file" || return 1
   done
   hawi_put "$MODDIR/bds.efi" "$HAWI_MENU/EFI/Boot/bds.efi" || return 1
-  rm -f "$HAWI_DEST/boot_backup.efi" || return 1
   sync
 }
 hawi_sync_menu_name() (
@@ -205,7 +208,7 @@ case "$USER_LANG" in
 zh | en) ;;
 *)
   case "$(sed -n 's/^name=//p' "$MODDIR/module.prop")" in
-  '假回锁') USER_LANG=zh ;;
+  '假回锁' | '伪回锁') USER_LANG=zh ;;
   'Fake BL EFISP') USER_LANG=en ;;
   esac
   ;;
@@ -598,12 +601,12 @@ clear_log() {
 set_language() {
   case "$1" in
   zh)
-    _language_name="GBL Root Hawi"
-    _language_description="启动菜单与系统升级"
+    _language_name="伪回锁"
+    _language_description="自动刷新bl相关分区到非活动槽位"
     ;;
   en)
-    _language_name="GBL Root Hawi"
-    _language_description="Boot menu and system updates"
+    _language_name="伪回锁"
+    _language_description="Automatically flash BL-related partitions to inactive slot"
     ;;
   *) return 1 ;;
   esac

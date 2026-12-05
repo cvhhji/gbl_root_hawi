@@ -1,95 +1,53 @@
-REM change to the directory of this script
 @echo off
-chcp 65001 >nul
-cd /d %~dp0
-
-set "INPUT_IMAGE=%~1"
-if not defined INPUT_IMAGE (
-  set "INPUT_IMAGE=images\abl.img"
-  if not exist images\abl.img if exist images\android_esp.img set "INPUT_IMAGE=images\android_esp.img"
-)
-bin\extractfv "%INPUT_IMAGE%"
-if errorlevel 1 (
-  echo ERROR: extractfv failed
+setlocal EnableExtensions DisableDelayedExpansion
+cd /d "%~dp0" || exit /b 1
+set "TA_INPUT=%~1"
+set "LOADER_INPUT=%~2"
+set "QMCS_INPUT=%~3"
+set "OUTPUT_DIR=%~4"
+if not defined TA_INPUT set "TA_INPUT=images\uefisecapp.img"
+if not defined LOADER_INPUT set "LOADER_INPUT=images\android_esp.img"
+if not defined QMCS_INPUT set "QMCS_INPUT=-"
+if not defined OUTPUT_DIR set "OUTPUT_DIR=output"
+if not exist "%TA_INPUT%" goto usage
+if not exist "%LOADER_INPUT%" goto usage
+if exist "%OUTPUT_DIR%" (
+  echo Output directory must be new
   exit /b 1
 )
-if not exist extracted\LinuxLoader.efi (
-  echo ERROR: extractfv produced no LinuxLoader.efi
+mkdir "%OUTPUT_DIR%\efisp" "%OUTPUT_DIR%\qmcs\EFI\Boot" || exit /b 1
+xcopy /E /I /Y "efisp" "%OUTPUT_DIR%\efisp" >nul
+if errorlevel 1 exit /b 1
+copy /Y "bds.efi" "%OUTPUT_DIR%\qmcs\EFI\Boot\bds.efi" >nul
+if errorlevel 1 exit /b 1
+bin\hawi_ta.exe "%TA_INPUT%" "%OUTPUT_DIR%\uefisecapp.img"
+if errorlevel 1 exit /b 1
+bin\patch_abl.exe "%LOADER_INPUT%" "%OUTPUT_DIR%\efisp\boot.efi"
+if not errorlevel 1 goto loader_done
+mkdir "%OUTPUT_DIR%\extracted" || exit /b 1
+bin\extractfv.exe -o "%OUTPUT_DIR%\extracted" "%LOADER_INPUT%"
+if errorlevel 1 exit /b 1
+bin\patch_abl.exe "%OUTPUT_DIR%\extracted\LinuxLoader.efi" "%OUTPUT_DIR%\efisp\boot.efi"
+if errorlevel 1 exit /b 1
+del "%OUTPUT_DIR%\extracted\LinuxLoader.efi" || exit /b 1
+:loader_done
+bin\hawi_image.exe settings "%OUTPUT_DIR%\efisp\settings.fat"
+if errorlevel 1 exit /b 1
+if "%QMCS_INPUT%"=="-" goto completed
+if not exist "%QMCS_INPUT%" (
+  echo qmcs input not found
   exit /b 1
 )
-move /Y extracted\LinuxLoader.efi ABL_original.efi >nul
-bin\patch_abl ABL_original.efi efisp\boot.efi > patch_log.txt 2>&1
-if errorlevel 1 (
-  type patch_log.txt
-  echo ERROR: patch_abl failed
-  exit /b 1
-)
-type patch_log.txt
-if not exist efisp\boot.efi (
-  echo ERROR: patch_abl produced no efisp/boot.efi
-  exit /b 1
-)
-
-findstr /C:"Android ESP layout:" patch_log.txt >nul && (
-  echo.
-  echo Patched EFI saved to efisp/boot.efi for offline analysis.
-  echo EFI boot entry is not supported by this test build.
-  echo Do not flash this EFI file to the android_esp or abl partition.
-  echo 测试 EFI 已生成：efisp/boot.efi，仅供离线分析，尚未支持从原厂启动链加载。
-  echo 请勿将此 EFI 文件直接刷入 android_esp 或 abl 分区。
-  exit /b 0
-)
-
-set GBL_OK=yes
-findstr /C:"Warning: Failed to patch ABL GBL" patch_log.txt >nul && (
-  set GBL_OK=no
-  echo.
-  echo WARNING: No GBL exploit found in this ABL (Failed to patch ABL GBL).
-  echo efisp/boot.efi is still produced and valid, but the abl partition must be
-  echo downgraded to an older ABL with the GBL vulnerability before booting.
-  echo 警告：此 ABL 中未找到 GBL 漏洞（Failed to patch ABL GBL）。
-  echo efisp/boot.efi 仍已生成且有效，但开机前必须将 abl 分区降级为带 GBL 漏洞的旧版 ABL。
-)
-
-echo.
-echo ========================================
-echo Patched. Outputs:
-echo   efisp/boot.efi     - cracked ABL loader (fake re-lock), the ANDROID boot entry
-echo   efisp/BOOTENTRIES  - boot entry list (includes the tools submenu)
-echo   efisp/tools/       - tools submenu (Reboot / BL / ARB tools)
-echo   BDS.efi            - superfastboot BDS (flash raw to the efisp partition)
-echo   ABL_original.efi   - original unpatched loader (for analysis; do NOT flash)
-echo.
-echo Note: the toolkit is manual-install only; superfb does not provide automated
-echo installation for toolkit users.
-echo.
-echo ---- Manual install flow (English) ----
-echo 1. Copy the efisp/ folder to the persist boot root:
-echo      cp -r efisp/. /mnt/vendor/persist/efisp/
-echo    (create /mnt/vendor/persist/efisp first if needed, e.g. via MT Manager)
-echo 2. sync
-if "%GBL_OK%"=="no" (
-  echo 3. Downgrade the abl partition to an older ABL with the GBL vulnerability
-  echo    (efisp/boot.efi and the abl partition do not need to match versions)
-  echo 4. Flash BDS.efi to the efisp partition:
-  echo      dd if=BDS.efi of=/dev/block/by-name/efisp bs=4M
-) else (
-  echo 3. Flash BDS.efi to the efisp partition:
-  echo      dd if=BDS.efi of=/dev/block/by-name/efisp bs=4M
-)
-echo.
-echo ---- 手动安装步骤 (中文) ----
-echo 1. 将 efisp/ 文件夹复制到 persist 启动根目录：
-echo      cp -r efisp/. /mnt/vendor/persist/efisp/
-echo    （如不存在请先创建 /mnt/vendor/persist/efisp，例如用 MT 管理器）
-echo 2. sync
-if "%GBL_OK%"=="no" (
-  echo 3. 将 abl 分区降级为带 GBL 漏洞的旧版 ABL
-  echo    （efisp/boot.efi 与 abl 分区版本不必一致）
-  echo 4. 将 BDS.efi 刷入 efisp 分区：
-  echo      dd if=BDS.efi of=/dev/block/by-name/efisp bs=4M
-) else (
-  echo 3. 将 BDS.efi 刷入 efisp 分区：
-  echo      dd if=BDS.efi of=/dev/block/by-name/efisp bs=4M
-)
-echo ========================================
+bin\hawi_image.exe geometry "%QMCS_INPUT%" >"%OUTPUT_DIR%\geometry.tmp"
+if errorlevel 1 exit /b 1
+for /f "usebackq tokens=1" %%S in ("%OUTPUT_DIR%\geometry.tmp") do set "SECTOR_BYTES=%%S"
+del "%OUTPUT_DIR%\geometry.tmp"
+if not defined SECTOR_BYTES exit /b 1
+bin\hawi_image.exe qmcs "%QMCS_INPUT%" "bds.efi" "%SECTOR_BYTES%" "%OUTPUT_DIR%\qmcs.img"
+if errorlevel 1 exit /b 1
+:completed
+echo Completed: %OUTPUT_DIR%\uefisecapp.img, %OUTPUT_DIR%\efisp\, %OUTPUT_DIR%\qmcs\
+exit /b 0
+:usage
+echo Usage: build.bat ^<uefisecapp.img^> ^<loader.efi^|android_esp.img^> [qmcs.img or -] [new-output-dir]
+exit /b 1
