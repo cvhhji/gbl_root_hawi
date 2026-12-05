@@ -22,20 +22,8 @@
 #include <Protocol/Security.h>
 #include <Protocol/Security2.h>
 
-/* Keeps the translation unit legal when the feature is compiled out. */
 CONST CHAR8 *gSfbEntriesModuleTag = "SuperFbEntries";
 
-/*
- * A stored entry is one line of ASCII:
- *
- *   SFB1|<volume label>|<path on volume>|<description>
- *
- * The volume is named by its FAT label rather than by a serialised device path
- * because handle order and device paths are not stable across a reboot, a
- * firmware update or a change of storage controller, whereas the label written
- * into the file system is. The label is a hint: if no volume carries it, any
- * volume holding the same path will do.
- */
 #define SFB_RECORD_TAG    "SFB1"
 #define SFB_RECORD_FIELD  '|'
 
@@ -63,8 +51,6 @@ SfbMakeFileEntry (IN EFI_HANDLE      Volume,
   StrnCpyS (Entry->Path, SFB_PATH_CHARS, PathOnVolume, SFB_PATH_CHARS - 1);
   StrnCpyS (Entry->Desc, SFB_DESC_CHARS, Desc, SFB_DESC_CHARS - 1);
 
-  /* Recorded now, while the volume is in hand, so saving the entry later does
-   * not have to reopen it. */
   if (!EFI_ERROR (SfbOpenVolumeRoot (Volume, &Root)) && Root != NULL) {
     SfbGetVolumeLabel (Root, Entry->VolLabel, SFB_DESC_CHARS);
     Root->Close (Root);
@@ -78,14 +64,6 @@ SfbMakeFileEntry (IN EFI_HANDLE      Volume,
   return EFI_SUCCESS;
 }
 
-/* ---- record encoding ---------------------------------------------------- */
-
-/*
- * Append Text to an ASCII record. Everything the menu stores comes from FAT
- * names, FAT labels or an ANSI description file, so anything outside printable
- * 7-bit is replaced rather than carried through, and the field separator is
- * dropped so a hostile name cannot forge an extra field.
- */
 STATIC
 VOID
 SfbAppendAscii (IN OUT CHAR8    *Buffer,
@@ -119,8 +97,6 @@ SfbAppendSeparator (IN OUT CHAR8 *Buffer, IN UINTN BufferBytes)
   }
 }
 
-/* Copy one field out of Record into a Unicode buffer, and return where the
- * next field starts. */
 STATIC
 CONST CHAR8 *
 SfbTakeField (IN CONST CHAR8 *Record, OUT CHAR16 *Out, IN UINTN OutChars)
@@ -139,8 +115,6 @@ SfbTakeField (IN CONST CHAR8 *Record, OUT CHAR16 *Out, IN UINTN OutChars)
   return (Record[Index] == SFB_RECORD_FIELD) ? &Record[Index + 1]
                                              : &Record[Index];
 }
-
-/* ---- persistence -------------------------------------------------------- */
 
 STATIC
 EFI_STATUS
@@ -165,12 +139,6 @@ SfbSaveEntryRecord (IN UINTN Slot, IN CONST SFB_BOOT_ENTRY *Entry)
   return SfbStoreWrite (Slot, Record);
 }
 
-/*
- * Turn a stored record back into a usable entry by finding a live volume for
- * it. The label decides between candidates; the path decides whether a volume
- * is a candidate at all, so an entry whose image has been deleted stays gone
- * rather than resolving onto the wrong disk.
- */
 STATIC
 EFI_STATUS
 SfbResolveRecord (IN CONST CHAR16    *WantLabel,
@@ -228,8 +196,6 @@ SfbResolveRecord (IN CONST CHAR16    *WantLabel,
     return Status;
   }
 
-  /* Keep the label that was stored: it is what the record will be rewritten
-   * with, and an unlabelled fallback volume should not overwrite it. */
   if (WantLabel[0] != L'\0') {
     StrnCpyS (Entry->VolLabel, SFB_DESC_CHARS, WantLabel, SFB_DESC_CHARS - 1);
   }
@@ -270,8 +236,6 @@ SfbLoadEntryRecord (IN UINTN Slot, OUT SFB_BOOT_ENTRY *Entry)
   Cursor = SfbTakeField (Cursor, Path, SFB_PATH_CHARS);
   SfbTakeField (Cursor, Desc, SFB_DESC_CHARS);
 
-  /* A path has to be absolute; anything else would be interpreted relative to
-   * the volume root by Open () and is more likely corruption than intent. */
   if (Path[0] != L'\\') {
     DEBUG ((EFI_D_ERROR, "SFB: store slot %u has a bad path\n", (UINT32)Slot));
     return EFI_VOLUME_CORRUPTED;
@@ -291,8 +255,6 @@ SfbSaveCustomEntry (IN CONST SFB_BOOT_ENTRY *Entry)
 {
   return SfbSaveEntryRecord (SFB_STORE_CUSTOM, Entry);
 }
-
-/* ---- menu construction -------------------------------------------------- */
 
 STATIC
 BOOLEAN
@@ -331,14 +293,6 @@ SfbAppendBuiltIn (IN OUT SFB_MENU_STATE *Menu,
   Menu->Count++;
 }
 
-/* ---- text list parsing (BOOTENTRIES / DRIVER.LIST) ---------------------- */
-
-/*
- * Copy one line out of an ASCII buffer into Line, advancing *Cursor past the
- * terminating newline. A trailing '\r' is dropped so CRLF files parse cleanly.
- * Returns FALSE only when the buffer is exhausted, so empty lines still return
- * TRUE (with an empty Line) and the caller skips them.
- */
 STATIC
 BOOLEAN
 SfbNextLine (IN OUT CONST CHAR8 **Cursor, OUT CHAR8 *Line, IN UINTN LineBytes)
@@ -367,13 +321,6 @@ SfbNextLine (IN OUT CONST CHAR8 **Cursor, OUT CHAR8 *Line, IN UINTN LineBytes)
   return TRUE;
 }
 
-/*
- * Turn an ASCII path that is relative to the volume root into an absolute
- * Unicode path on that volume: leading whitespace and separators are stripped,
- * '/' is normalised to '\', a single leading '\' is added, and trailing spaces
- * and separators are trimmed. Returns FALSE for blank lines, comments ('#') and
- * anything that reduces to nothing.
- */
 STATIC
 BOOLEAN
 SfbAsciiRelPathToUnicode (IN CONST CHAR8 *Rel, OUT CHAR16 *Out, IN UINTN OutChars)
@@ -387,8 +334,6 @@ SfbAsciiRelPathToUnicode (IN CONST CHAR8 *Rel, OUT CHAR16 *Out, IN UINTN OutChar
     return FALSE;
   }
 
-  /* A leading separator would make Open () treat the path as already absolute;
-   * the record is specified as root-relative, so drop it and add our own. */
   while (*Rel == '/' || *Rel == '\\') {
     Rel++;
   }
@@ -420,21 +365,6 @@ SfbAsciiRelPathToUnicode (IN CONST CHAR8 *Rel, OUT CHAR16 *Out, IN UINTN OutChar
   return (BOOLEAN)(Count > 1);
 }
 
-/*
- * Parse one BOOTENTRIES line "<name>:<root-relative path>" into a description
- * and an absolute volume path. Returns FALSE for blank/comment lines, a missing
- * separator, an empty name or an empty path.
- *
- * A leading '$' on the name marks a "no default" entry: *NoDefault is set TRUE
- * and the marker is stripped from the returned name, so "$Tools:tools.efi" is
- * displayed as "Tools" but, when launched, never replaces the saved default.
- *
- * A leading '%' instead of a name marks a submenu: *IsSubmenu is set TRUE and
- * the path names another ENTRIES file (same format, paths still relative to the
- * boot root) to open when the row is selected. The '%' and '$' markers are
- * mutually exclusive: a submenu row is never a launch target, so "no default"
- * does not apply to it.
- */
 STATIC
 BOOLEAN
 SfbParseBootEntryLine (IN CONST CHAR8 *Line,
@@ -502,14 +432,6 @@ SfbParseBootEntryLine (IN CONST CHAR8 *Line,
   return SfbAsciiRelPathToUnicode (Colon + 1, Path, PathChars);
 }
 
-/*
- * Build an absolute volume path by prepending RootPrefix to a root-relative
- * suffix that already begins with a backslash. RootPrefix is "" for FAT32, so
- * the suffix passes through untouched; for the ext4 persist volume it is
- * "\efisp", turning "\EFI\BOOT\BOOTAA64.EFI" into "\efisp\EFI\BOOT\BOOTAA64.EFI".
- * The suffix always carries the joining separator, so nothing is inserted
- * between the two halves.
- */
 STATIC
 VOID
 SfbJoinRoot (IN CONST CHAR16 *RootPrefix,
@@ -521,15 +443,6 @@ SfbJoinRoot (IN CONST CHAR16 *RootPrefix,
   StrnCatS (Out, OutChars, Suffix, OutChars - StrLen (Out) - 1);
 }
 
-/*
- * Read the ENTRIES file at EntriesPath (an absolute volume path) on Volume and
- * add one menu entry for each line that names a file present on the volume. A
- * '%' line names a submenu and points at another ENTRIES file. Entries already
- * discovered (e.g. the auto-scanned boot loader, or an identical earlier line)
- * are not listed twice. RootPrefix (see SfbVolumeRootPrefix) is "" for FAT32
- * and "\efisp" for the ext4 persist volume, so the same logic serves both; it
- * is prepended to every root-relative path inside the file.
- */
 STATIC
 VOID
 SfbAppendEntriesFile (IN OUT SFB_MENU_STATE *Menu,
@@ -587,9 +500,7 @@ SfbAppendEntriesFile (IN OUT SFB_MENU_STATE *Menu,
     Slot = &Menu->Entry[Menu->Count];
 
     if (IsSubmenu) {
-      /* No DevicePath: a submenu row is opened, not launched. The path points
-       * at the child ENTRIES file and is resolved relative to the same boot
-       * root as everything else in this file. */
+
       ZeroMem (Slot, sizeof (*Slot));
       Slot->Kind = SfbEntrySubmenu;
       Slot->Volume = Volume;
@@ -623,7 +534,6 @@ SfbAppendEntriesFile (IN OUT SFB_MENU_STATE *Menu,
   FreePool (Buffer);
 }
 
-/* Walk every FAT32/ext4 boot volume looking for the well-known boot loader path. */
 STATIC
 VOID
 SfbScanVolumes (IN OUT SFB_MENU_STATE *Menu)
@@ -654,9 +564,6 @@ SfbScanVolumes (IN OUT SFB_MENU_STATE *Menu)
       break;
     }
 
-    /* RootPrefix is "" for FAT32 and "\efisp" for the ext4 persist volume, so
-     * the well-known paths land at the volume root or under \efisp as
-     * appropriate. */
     RootPrefix = SfbVolumeRootPrefix (Volumes[Index]);
     SfbJoinRoot (RootPrefix, SFB_BOOT_FILE_PATH, BootPath, SFB_PATH_CHARS);
     SfbJoinRoot (RootPrefix, SFB_DESC_FILE_PATH, DescPath, SFB_PATH_CHARS);
@@ -668,16 +575,9 @@ SfbScanVolumes (IN OUT SFB_MENU_STATE *Menu)
       continue;
     }
 
-    /* Entries listed explicitly in <RootPrefix>\BOOTENTRIES come first. */
     SfbAppendEntriesFile (Menu, Volumes[Index], Root, RootPrefix,
                           BootentriesPath);
 
-    /*
-     * Then the auto-discovered well-known boot loader, if the volume carries
-     * one. <RootPrefix>\EFI\DESC names it; volumes without one are numbered
-     * off in the order they were found, so every row still has a label the
-     * user can tell apart even when nothing on disk offers one.
-     */
     if (Menu->Count < Menu->EntryLimit &&
         SfbFileExists (Root, BootPath)) {
       SFB_BOOT_ENTRY  *Slot = &Menu->Entry[Menu->Count];
@@ -693,7 +593,6 @@ SfbScanVolumes (IN OUT SFB_MENU_STATE *Menu)
         UINTN    Prev;
         BOOLEAN  Duplicate = FALSE;
 
-        /* A BOOTENTRIES line may already point at this same image. */
         for (Prev = 0; Prev < Menu->Count; Prev++) {
           if (SfbSameDevicePath (Menu->Entry[Prev].DevicePath,
                                  Slot->DevicePath)) {
@@ -729,7 +628,6 @@ SfbAppendCustomEntry (IN OUT SFB_MENU_STATE *Menu)
     return;
   }
 
-  /* Do not list it twice if scanning already turned up the same image. */
   for (Index = 0; Index < Menu->Count; Index++) {
     if (SfbSameDevicePath (Menu->Entry[Index].DevicePath, Custom.DevicePath)) {
       SfbFreeEntry (&Custom);
@@ -772,6 +670,15 @@ SfbResolveDefault (IN OUT SFB_MENU_STATE *Menu)
     SfbFreeEntry (&Saved);
   }
   if (Menu->DefaultIndex == SFB_NO_INDEX) {
+    for (Index = 0; Index < Menu->Count; Index++) {
+      if (Menu->Entry[Index].Kind == SfbEntryEfiFile &&
+          SfbIsExt4Volume (Menu->Entry[Index].Volume) &&
+          StrCmp (Menu->Entry[Index].Path, L"\\efisp\\boot.efi") == 0 &&
+          !Menu->Entry[Index].NoDefault) {
+        Menu->DefaultIndex = Index;
+        return;
+      }
+    }
     for (Index = 0; Index < Menu->Count; Index++) {
       if (Menu->Entry[Index].Kind == SfbEntryEfiFile) {
         Menu->DefaultIndex = Index;
@@ -830,36 +737,17 @@ SfbBuildSubMenu (OUT SFB_MENU_STATE *Menu,
     return EFI_INVALID_PARAMETER;
   }
 
-  /* The submenu shares the parent volume's boot root: every path inside the
-   * ENTRIES file is resolved relative to it, never to the file's own directory,
-   * so the same RootPrefix that served the parent menu serves the child. */
   RootPrefix = SfbVolumeRootPrefix (Volume);
   if (!EFI_ERROR (SfbOpenVolumeRoot (Volume, &Root)) && Root != NULL) {
     SfbAppendEntriesFile (Menu, Volume, Root, RootPrefix, EntriesPath);
     Root->Close (Root);
   }
 
-  /* Always offer a way out: an empty or unreadable file still leaves the user
-   * on a screen with a Back row. */
   Menu->EntryLimit = SFB_MAX_ENTRIES;
   SfbAppendBuiltIn (Menu, SfbEntryBack, L"Back");
   return EFI_SUCCESS;
 }
 
-/* ---- launching ---------------------------------------------------------- */
-
-/*
- * On this platform the firmware's LoadImage refuses images that come off a
- * FAT32 volume: the verified-boot policy behind the Security Arch protocols is
- * built for the signed boot chain, not for the arbitrary loaders this menu
- * exists to run. The device is unlocked and the user has asked for these images
- * explicitly, so the authentication hooks are neutralised for the duration of
- * the load and put back immediately afterwards.
- *
- * This patches the live protocol function pointers rather than reinstalling the
- * protocol, so it works no matter which driver produced it and touches nothing
- * else in the system.
- */
 STATIC EFI_SECURITY_ARCH_PROTOCOL          *mSfbSec      = NULL;
 STATIC EFI_SECURITY2_ARCH_PROTOCOL         *mSfbSec2     = NULL;
 
@@ -918,7 +806,6 @@ SfbLoadDriver (IN EFI_HANDLE Volume, IN CONST CHAR16 *Path)
     return EFI_OUT_OF_RESOURCES;
   }
 
-  /* Same verified-boot bypass the entry launch relies on; see below. */
   SfbBypassSecurity ();
   Status = gBS->LoadImage (FALSE, gImageHandle, DevicePath, NULL, 0,
                            &ImageHandle);
@@ -930,16 +817,12 @@ SfbLoadDriver (IN EFI_HANDLE Volume, IN CONST CHAR16 *Path)
     return Status;
   }
 
-  /* A UEFI driver installs its driver binding here and returns; the caller runs
-   * the connect pass. A driver that returns an error is unloaded by the core. */
   Status = gBS->StartImage (ImageHandle, NULL, NULL);
   DEBUG ((EFI_D_INFO, "SFB: driver '%s' start: %r\n", Path, Status));
 
   return Status;
 }
 
-/* Copy Path's parent directory into Out. A path with no directory component
- * (a file at the volume root) yields "\". */
 STATIC
 VOID
 SfbDirOf (IN CONST CHAR16 *Path, OUT CHAR16 *Out, IN UINTN OutChars)
@@ -963,8 +846,6 @@ SfbDirOf (IN CONST CHAR16 *Path, OUT CHAR16 *Out, IN UINTN OutChars)
   }
 }
 
-/* Append Child to a directory path, inserting a separator unless the directory
- * is the root. */
 STATIC
 VOID
 SfbJoinChild (IN OUT CHAR16 *Path, IN UINTN OutChars, IN CONST CHAR16 *Child)
@@ -975,12 +856,6 @@ SfbJoinChild (IN OUT CHAR16 *Path, IN UINTN OutChars, IN CONST CHAR16 *Child)
   StrnCatS (Path, OutChars, Child, OutChars - StrLen (Path) - 1);
 }
 
-/*
- * Load the drivers named in the DRIVER.LIST file sitting in EntryPath's own
- * directory, if that file exists, then connect controllers so the drivers bind.
- * Each line is a driver path relative to the volume root. Missing list or
- * missing drivers are not fatal: the entry still launches.
- */
 STATIC
 VOID
 SfbPreloadDrivers (IN EFI_HANDLE Volume, IN CONST CHAR16 *EntryPath)
@@ -1012,7 +887,7 @@ SfbPreloadDrivers (IN EFI_HANDLE Volume, IN CONST CHAR16 *EntryPath)
 
   if (EFI_ERROR (SfbReadFileBytes (Root, ListPath, Buffer, SFB_LIST_MAX_BYTES,
                                    &Size))) {
-    /* No DRIVER.LIST beside the entry: nothing to preload. */
+
     FreePool (Buffer);
     Root->Close (Root);
     return;
@@ -1031,8 +906,7 @@ SfbPreloadDrivers (IN EFI_HANDLE Volume, IN CONST CHAR16 *EntryPath)
     if (!SfbAsciiRelPathToUnicode (Line, RelPath, SFB_PATH_CHARS)) {
       continue;
     }
-    /* Driver paths are relative to the same virtual root as the entry itself
-     * (the volume root for FAT32, \efisp for the ext4 persist volume). */
+
     SfbJoinRoot (SfbVolumeRootPrefix (Volume), RelPath, DriverPath,
                  SFB_PATH_CHARS);
     if (!EFI_ERROR (SfbLoadDriver (Volume, DriverPath))) {
@@ -1061,28 +935,12 @@ SfbLaunchEntry (IN CONST SFB_BOOT_ENTRY *Entry,
     return EFI_INVALID_PARAMETER;
   }
 
-  /*
-   * Announce the launch: "Booting <name>". Clearing the screen first is only
-   * done for a menu-driven launch; an unattended default boot leaves the screen
-   * (e.g. the boot splash) untouched.
-   */
   SfbShowBootingScreen (Entry->Desc, Entry->Path, ClearScreen);
 
-  /*
-   * Committing the default before the launch is deliberate: an image that boots
-   * successfully never comes back to do it afterwards. A "no default" entry
-   * (marked '$' in BOOTENTRIES) is skipped so launching it leaves the saved
-   * default untouched.
-   */
   if (!Temporary && !Entry->NoDefault) {
     SfbSaveDefaultEntry (Entry);
   }
 
-  /*
-   * Preload any drivers the entry asks for via a DRIVER.LIST in its directory,
-   * so a loader that needs, say, a file-system or graphics driver present finds
-   * it already bound before it starts.
-   */
   SfbPreloadDrivers (Entry->Volume, Entry->Path);
 
   SfbBypassSecurity();
@@ -1098,8 +956,6 @@ SfbLaunchEntry (IN CONST SFB_BOOT_ENTRY *Entry,
   Status = gBS->StartImage (ImageHandle, &ExitDataSize, &ExitData);
   DEBUG ((EFI_D_INFO, "SFB: '%s' returned: %r\n", Entry->Path, Status));
 
-  /* An application that returns has already been unloaded by the core; only
-   * the exit data is ours to release. */
   if (ExitData != NULL) {
     FreePool (ExitData);
   }
@@ -1115,18 +971,16 @@ SfbLaunchDefaultEntry (VOID)
 
   SfbBuildMenu (&Menu);
 
-  /* Only a stored default boots unattended: the first-entry fallback that
-   * SfbResolveDefault records for the cursor is not enough, so an unconfigured
-   * device shows the menu rather than silently booting whatever it found. */
-  HasDefault = (BOOLEAN)(Menu.DefaultIsPersisted &&
-                         Menu.DefaultIndex != SFB_NO_INDEX);
+  HasDefault = (BOOLEAN)(Menu.DefaultIndex != SFB_NO_INDEX &&
+                         (Menu.DefaultIsPersisted ||
+                          (SfbIsExt4Volume (Menu.Entry[Menu.DefaultIndex].Volume) &&
+                           StrCmp (Menu.Entry[Menu.DefaultIndex].Path, L"\\efisp\\boot.efi") == 0 &&
+                           !Menu.Entry[Menu.DefaultIndex].NoDefault)));
 
   if (HasDefault) {
     DEBUG ((EFI_D_INFO, "SFB: launching default entry '%s'\n",
             Menu.Entry[Menu.DefaultIndex].Desc));
-    /* Returns only if the load failed or the image handed control back; the
-     * caller then drops into the menu. Unattended boot: do not clear the
-     * screen when announcing "Booting <name>". */
+
     SfbLaunchEntry (&Menu.Entry[Menu.DefaultIndex], FALSE, FALSE);
   }
 

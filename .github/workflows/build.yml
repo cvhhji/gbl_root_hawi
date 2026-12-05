@@ -13,6 +13,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: sudo apt-get update && sudo apt-get install -y clang lld gcc mingw-w64
       - run: make -C submodules/hawi_ta build build_windows build_android NDK_PATH="$ANDROID_NDK_LATEST_HOME"
+      - run: make -C submodules/hawi_image build build_windows build_android NDK_PATH="$ANDROID_NDK_LATEST_HOME"
+      - run: make -C submodules/patcher build build_windows build_android NDK_PATH="$ANDROID_NDK_LATEST_HOME"
       - run: submodules/hawi_ta/build/hawi_ta --self-test
       - name: Package source-built tools
         run: |
@@ -20,6 +22,10 @@ jobs:
           cp submodules/hawi_ta/build/hawi_ta artifacts/hawi-ta/hawi_ta_linux
           cp submodules/hawi_ta/build/hawi_ta.exe artifacts/hawi-ta/
           cp submodules/hawi_ta/build/hawi_ta_android artifacts/hawi-ta/
+          cp submodules/hawi_image/build/hawi_image artifacts/hawi-ta/hawi_image_linux
+          cp submodules/hawi_image/build/hawi_image.exe submodules/hawi_image/build/hawi_image_android artifacts/hawi-ta/
+          cp submodules/patcher/build/patch_abl artifacts/hawi-ta/patch_abl_linux
+          cp submodules/patcher/build/patch_abl.exe submodules/patcher/build/patch_abl_android artifacts/hawi-ta/
           cp LICENSE NOTICE.md artifacts/hawi-ta/
           printf '%s\n' "$GITHUB_SHA" > artifacts/hawi-ta/SOURCE_REVISION
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -31,14 +37,38 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: sudo apt-get update && sudo apt-get install -y clang lld llvm uuid-dev liblzma-dev build-essential
-      - run: make -C submodules/uefi build
+      - run: make -C submodules/uefi build tools
       - name: Package BootMenu
         run: |
           mkdir -p artifacts/bootmenu
           cp submodules/uefi/build/BDS.efi artifacts/bootmenu/BootMenu.efi
+          cp submodules/uefi/build/*Tools.efi artifacts/bootmenu/
           cp LICENSE NOTICE.md artifacts/bootmenu/
           printf '%s\n' "$GITHUB_SHA" > artifacts/bootmenu/SOURCE_REVISION
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: hawi-bootmenu
           path: artifacts/bootmenu
+  module:
+    needs: [native-ta, bootmenu]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: sudo apt-get update && sudo apt-get install -y clang lld llvm liblzma-dev build-essential zip
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: hawi-bootmenu
+          path: submodules/uefi/build
+      - run: cp submodules/uefi/build/BootMenu.efi submodules/uefi/build/BDS.efi
+      - run: python3 -m pip install tree-sitter-language-pack==1.29.0
+      - run: make -C targets/magisk_module build NDK_PATH="$ANDROID_NDK_LATEST_HOME"
+      - name: Package module
+        run: |
+          mkdir -p artifacts/module
+          cp targets/magisk_module/build/module_android.zip artifacts/module/gbl_root_hawi.zip
+          printf '%s\n' "$GITHUB_SHA" > artifacts/module/SOURCE_REVISION
+          cd artifacts/module && sha256sum gbl_root_hawi.zip > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hawi-module
+          path: artifacts/module

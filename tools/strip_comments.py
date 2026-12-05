@@ -59,10 +59,11 @@ def strip(data, suffix):
 def process(root, check=False):
     changed = []
     for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.suffix not in {*LANGUAGES, ".bat", ".prop"}:
+        suffix = ".sh" if path.name == "update-binary" else path.suffix
+        if not path.is_file() or suffix not in {*LANGUAGES, ".bat", ".prop"}:
             continue
         data = path.read_bytes()
-        result = strip(data, path.suffix)
+        result = strip(data, suffix)
         if result != data:
             changed.append(path.relative_to(root))
             if not check:

@@ -1,6 +1,6 @@
-id=fake_bl_efisp
-name=假回锁
+id=gbl_root_hawi
+name=GBL Root Hawi
 version=@VERSION@
 versionCode=@VERSION_CODE@
 author=zaomi
-description=自动刷新bl相关分区到非活动槽位
+description=启动菜单、系统升级与恢复

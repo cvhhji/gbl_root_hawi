@@ -517,7 +517,7 @@ SfbMountEfispFatOnVolume (IN EFI_HANDLE Volume, IN OUT SFB_FAT_BLOB_MOUNT *Mount
     goto Failed;
   }
 
-  Status = Root->Open (Root, &File, (CHAR16 *)L"\\efisp.fat",
+  Status = Root->Open (Root, &File, (CHAR16 *)L"\\efisp\\settings.fat",
                        EFI_FILE_MODE_READ, 0);
   if (EFI_ERROR (Status) || File == NULL) {
     Status = EFI_ERROR (Status) ? Status : EFI_DEVICE_ERROR;
@@ -635,7 +635,7 @@ SfbMountEfispFatVolumes (VOID)
     if (EFI_ERROR (SfbOpenVolumeRoot (All[Index], &Probe)) || Probe == NULL) {
       continue;
     }
-    Status = SfbFileExists (Probe, L"\\efisp.fat");
+    Status = SfbFileExists (Probe, L"\\efisp\\settings.fat");
     Probe->Close (Probe);
     if (!Status) {
       continue;
@@ -699,6 +699,17 @@ SfbLocateVolumes (OUT EFI_HANDLE **Handles, OUT UINTN *Count)
   *Count = Kept;
 
   return EFI_SUCCESS;
+}
+
+BOOLEAN
+SfbIsSettingsVolume (IN EFI_HANDLE Volume)
+{
+  UINTN Index;
+  for (Index = 0; Index < mSfbFatBlobMountCount; Index++) {
+    if (mSfbFatBlobMounts[Index].Disk == Volume &&
+        mSfbFatBlobMounts[Index].ImageDisk.Active) return TRUE;
+  }
+  return FALSE;
 }
 
 BOOLEAN

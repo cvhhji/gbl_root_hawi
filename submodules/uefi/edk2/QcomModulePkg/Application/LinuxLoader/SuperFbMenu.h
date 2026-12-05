@@ -85,6 +85,9 @@ BOOLEAN
 SfbIsFatVolume (IN EFI_HANDLE Volume);
 
 BOOLEAN
+SfbIsSettingsVolume (IN EFI_HANDLE Volume);
+
+BOOLEAN
 SfbIsExt4Volume (IN EFI_HANDLE Volume);
 
 CONST CHAR16 *

@@ -72,7 +72,7 @@
 	LinuxLoader.c
 	SuperFbMenu.h
 	SuperFbFat.c
-	SuperFbStore.c
+  HawiStore.c
 	SuperFbEntries.c
 	SuperFbMenu.c
 	SuperFbText.c

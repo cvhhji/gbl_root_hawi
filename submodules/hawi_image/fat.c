@@ -1,0 +1,184 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <errno.h>
+
+static uint8_t *disk,*table,*used;
+static uint32_t bytes,sector,spc,reserved,copies,fat_sectors,root_entries,root_at,data_at,clusters,kind;
+static void fail(const char *s) { fprintf(stderr,"error: %s\n",s);exit(1); }
+static uint16_t r16(const uint8_t *p) { return p[0]|(uint16_t)p[1]<<8; }
+static uint32_t r32(const uint8_t *p) { return r16(p)|(uint32_t)r16(p+2)<<16; }
+static void w16(uint8_t *p,uint16_t v) { p[0]=v;p[1]=v>>8; }
+static void w32(uint8_t *p,uint32_t v) { w16(p,v);w16(p+2,v>>16); }
+static uint8_t *read_file(const char *name,uint32_t *size) {
+    FILE *f=fopen(name,"rb");if(!f)fail("input cannot be read");
+    if(fseek(f,0,SEEK_END))fail("input is not seekable");
+    long n=ftell(f);if(n<512 || n>256*1024*1024)fail("unsupported input size");
+    uint8_t *p=malloc((size_t)n);if(!p)fail("out of memory");
+    rewind(f);if(fread(p,1,(size_t)n,f)!=(size_t)n || fclose(f))fail("input read failed");
+    *size=(uint32_t)n;return p;
+}
+static uint8_t *block(uint32_t n) {
+    if(n<2 || n>=clusters+2)fail("cluster outside data region");
+    uint64_t at=(uint64_t)data_at+(uint64_t)(n-2)*spc*sector;
+    if(at+(uint64_t)spc*sector>bytes)fail("cluster exceeds input");
+    return disk+at;
+}
+static uint32_t get(uint32_t n) {
+    if(n>=clusters+2)fail("invalid FAT index");
+    if(kind==12) { uint32_t v=r16(table+n+n/2);return n&1?v>>4:v&0xfff; }
+    return kind==16?r16(table+n*2):r32(table+n*4)&0x0fffffff;
+}
+static void put(uint32_t n,uint32_t value) {
+    if(n<2 || n>=clusters+2)fail("invalid FAT write");
+    if(kind==12) {
+        uint8_t *p=table+n+n/2;uint32_t v=r16(p);
+        w16(p,n&1?(v&15)|((value&0xfff)<<4):(v&0xf000)|(value&0xfff));
+    } else if(kind==16)w16(table+n*2,(uint16_t)value);
+    else w32(table+n*4,(r32(table+n*4)&0xf0000000)|(value&0x0fffffff));
+}
+static uint32_t terminal(void) { return kind==12?0xfff:kind==16?0xffff:0x0fffffff; }
+static int end(uint32_t n) { return n>=(kind==12?0xff8:kind==16?0xfff8:0x0ffffff8); }
+typedef struct { uint32_t *ids,count; } CHAIN;
+static CHAIN chain(uint32_t start) {
+    CHAIN c={calloc(clusters,sizeof(uint32_t)),0};if(!c.ids)fail("out of memory");
+    for(uint32_t n=start;;) {
+        if(n<2 || n>=clusters+2 || used[n])fail("invalid or overlapping FAT chain");
+        used[n]=1;c.ids[c.count++]=n;
+        uint32_t next=get(n);if(end(next))break;
+        n=next;
+    }
+    return c;
+}
+static uint8_t *directory_entry(CHAIN *c,int root,uint32_t index) {
+    if(root && kind!=32) {
+        if(index>=root_entries)return NULL;
+        return disk+root_at+index*32;
+    }
+    uint32_t per=spc*sector/32;
+    if(index/per>=c->count)return NULL;
+    return block(c->ids[index/per])+(index%per)*32;
+}
+static void walk(uint32_t first,int root,int clear,unsigned depth) {
+    if(depth>16)fail("directory nesting exceeds limit");
+    CHAIN c={NULL,0};if(!root || kind==32)c=chain(first);
+    uint32_t long_first=0,long_count=0;
+    for(uint32_t i=0;;i++) {
+        uint8_t *e=directory_entry(&c,root,i);
+        if(!e || e[0]==0)break;
+        if(e[0]==0xe5) { long_count=0;continue; }
+        if(e[11]==15) { if(!long_count)long_first=i;long_count++;if(long_count>20)fail("invalid long filename");continue; }
+        if((e[11]&8) || e[0]=='.') { long_count=0;continue; }
+        uint32_t start=r16(e+26);if(kind==32)start|=(uint32_t)r16(e+20)<<16;
+        int remove=clear || (root && (!memcmp(e,"EFI        ",11) || !memcmp(e,"EFISP      ",11)));
+        if(e[11]&16)walk(start,0,remove,depth+1);
+        else if(start) {
+            CHAIN f=chain(start);
+            if((uint64_t)f.count*spc*sector<r32(e+28))fail("file exceeds cluster chain");
+            if(remove)for(uint32_t j=0;j<f.count;j++)put(f.ids[j],0);
+            free(f.ids);
+        } else if(r32(e+28))fail("file has no data chain");
+        if(remove && !clear) {
+            e[0]=0xe5;
+            for(uint32_t j=0;j<long_count;j++)directory_entry(&c,root,long_first+j)[0]=0xe5;
+        }
+        long_count=0;
+    }
+    if(clear)for(uint32_t i=0;i<c.count;i++)put(c.ids[i],0);
+    free(c.ids);
+}
+static uint32_t allocate(void) {
+    for(uint32_t n=2;n<clusters+2;n++)if(get(n)==0) {
+        put(n,terminal());memset(block(n),0,spc*sector);return n;
+    }
+    fail("not enough free FAT clusters");return 0;
+}
+static uint32_t add(uint8_t *e,const char *name,int directory,const uint8_t *data,uint32_t size) {
+    uint32_t start=allocate(),n=start,at=0;
+    while(data && at<size) {
+        uint32_t count=size-at;if(count>spc*sector)count=spc*sector;
+        memcpy(block(n),data+at,count);at+=count;
+        if(at<size) { uint32_t next=allocate();put(n,next);n=next; }
+    }
+    memset(e,0,32);memcpy(e,name,11);e[11]=directory?16:32;
+    w16(e+16,33);w16(e+18,33);w16(e+24,33);
+    w16(e+20,(uint16_t)(start>>16));w16(e+26,(uint16_t)start);w32(e+28,directory?0:size);
+    return start;
+}
+static void dots(uint32_t self,uint32_t parent) {
+    uint8_t *p=block(self);memcpy(p,".          ",11);p[11]=16;
+    w16(p+20,(uint16_t)(self>>16));w16(p+26,(uint16_t)self);
+    p+=32;memcpy(p,"..         ",11);p[11]=16;
+    w16(p+20,(uint16_t)(parent>>16));w16(p+26,(uint16_t)parent);
+}
+int hawi_update_menu(int argc,char **argv) {
+    int check=argc==3 && !strcmp(argv[1],"check-settings");
+    if(!check && (argc!=6 || strcmp(argv[1],"qmcs"))) {
+        fprintf(stderr,"Usage: %s settings <new-output>\n       %s check-settings <image>\n       %s qmcs <original-image> <BootMenu.efi> <block-bytes> <new-output>\n",argv[0],argv[0],argv[0]);return 1;
+    }
+    disk=read_file(argv[2],&bytes);sector=r16(disk+11);spc=disk[13];reserved=r16(disk+14);copies=disk[16];
+    root_entries=r16(disk+17);fat_sectors=r16(disk+22);
+    uint32_t total=r16(disk+19);if(!total)total=r32(disk+32);
+    char *tail="";errno=0;unsigned long expected=check?512:strtoul(argv[4],&tail,10);
+    if(errno || *tail || (sector!=512 && sector!=1024 && sector!=2048 && sector!=4096) || expected!=sector ||
+       !spc || spc>128 || (spc&(spc-1)) || (uint64_t)spc*sector>65536 || !reserved || copies!=2 ||
+       disk[510]!=0x55 || disk[511]!=0xaa || (uint64_t)total*sector!=bytes)fail("unsupported FAT geometry or block size");
+    if(!fat_sectors)fat_sectors=r32(disk+36);
+    uint64_t root=(uint64_t)(reserved+(uint64_t)copies*fat_sectors)*sector;
+    uint64_t data=root+((root_entries*32+sector-1)/sector)*sector;
+    if(!fat_sectors || data>=bytes)fail("FAT metadata exceeds input");
+    root_at=(uint32_t)root;data_at=(uint32_t)data;clusters=(bytes-data_at)/(spc*sector);
+    kind=clusters<4085?12:clusters<65525?16:32;
+    uint64_t needed=kind==12?((clusters+2)*3ull+1)/2:(clusters+2)*(uint64_t)(kind/8);
+    if(needed>(uint64_t)fat_sectors*sector || (kind==32 && root_entries) || (kind!=32 && !root_entries))fail("invalid FAT capacity");
+    table=disk+reserved*sector;
+    if(memcmp(table,table+fat_sectors*sector,fat_sectors*sector))fail("FAT copies differ");
+    used=calloc(clusters+2,1);if(!used)fail("out of memory");
+    uint32_t root_cluster=kind==32?r32(disk+44):0;
+    walk(root_cluster,1,0,0);
+    CHAIN root_chain={NULL,0};
+    if(kind==32) {
+        memset(used,0,clusters+2);root_chain=chain(root_cluster);
+    }
+    uint8_t *slot=NULL;
+    for(uint32_t i=0;;i++) {
+        uint8_t *e=directory_entry(&root_chain,1,i);if(!e)break;
+        if(e[0]==0 || e[0]==0xe5) { slot=e;break; }
+    }
+    if(check) {
+        unsigned marker=0,settings=0;
+        for(uint32_t i=0;;i++) {
+            uint8_t *e=directory_entry(&root_chain,1,i);if(!e || !e[0])break;
+            if(e[0]==0xe5 || e[11]==15 || (e[11]&24))continue;
+            uint32_t n=r16(e+26);
+            if(!memcmp(e,"STORE   ID ",11) && r32(e+28)==10 && !memcmp(block(n),"HAWISTORE1",10))marker++;
+            if(!memcmp(e,"SETTINGSBIN",11) && r32(e+28)==3072)settings++;
+        }
+        if(bytes!=8*1024*1024 || marker!=1 || settings!=1)fail("invalid settings image");
+        free(used);free(root_chain.ids);free(disk);puts("Settings image valid");return 0;
+    }
+    if(!slot)fail("root directory has no free entry");
+    uint32_t menu_bytes;uint8_t *menu=read_file(argv[3],&menu_bytes);
+    uint32_t pe=r32(menu+60);
+    if(memcmp(menu,"MZ",2) || pe>menu_bytes-96 || memcmp(menu+pe,"PE\0\0",4) || r16(menu+pe+4)!=0xaa64 ||
+       r16(menu+pe+24)!=0x20b || r16(menu+pe+92)!=10)fail("expected AArch64 EFI application");
+    uint32_t efi=add(slot,"EFI        ",1,NULL,0);dots(efi,root_cluster);
+    uint32_t boot=add(block(efi)+64,"BOOT       ",1,NULL,0);dots(boot,efi);
+    add(block(boot)+64,"BOOTMENUEFI",0,menu,menu_bytes);
+    memcpy(table+fat_sectors*sector,table,fat_sectors*sector);
+    if(kind==32) {
+        uint32_t info=r16(disk+48),backup=r16(disk+50);
+        for(unsigned i=0;i<2;i++) {
+            uint32_t n=i?backup+info:info;
+            if(n && n<reserved) {
+                uint8_t *p=disk+n*sector;
+                if(r32(p)==0x41615252 && r32(p+484)==0x61417272) { w32(p+488,0xffffffff);w32(p+492,0xffffffff); }
+            }
+        }
+    }
+    FILE *out=fopen(argv[5],"wbx");if(!out)fail("output must be a new writable file");
+    if(fwrite(disk,1,bytes,out)!=bytes || fclose(out))fail("output write failed");
+    free(menu);free(used);free(root_chain.ids);free(disk);
+    puts("Menu updated; existing non-boot files preserved");return 0;
+}

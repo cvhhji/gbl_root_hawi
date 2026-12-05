@@ -1,9 +1,8 @@
 #include "patchs/core.h"
-//FILE
+#include "patchs/hawi.h"
 #include <stdlib.h>
 #include <stdint.h>
 #include <stdio.h>
-/* ==================== main ==================== */
 static int read_file(const char *filename, char **data, int32_t *size) {
     FILE *file = fopen(filename, "rb");
     if (!file) return -1;
@@ -42,13 +41,13 @@ int32_t main(int32_t argc, char* argv[]) {
         printf("Failed to read file: %s\n", argv[1]);
         return EXIT_FAILURE;
     }
-    if (!PatchBuffer(data,size))
+    if (!PatchHawiBuffer(data,size))
     {
         printf("Patching failed\n");
         free(data);
         return EXIT_FAILURE;
     }
-    FILE* out = fopen(argv[2], "wb");
+    FILE* out = fopen(argv[2], "wbx");
     if (!out) {
         printf("Failed to open output: %s\n", argv[2]);
         free(data);
