@@ -1,4 +1,4 @@
-#include <stdio.h>
+#include "output.h"
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
@@ -177,7 +177,7 @@ int hawi_update_menu(int argc,char **argv) {
             }
         }
     }
-    FILE *out=fopen(argv[5],"wbx");if(!out)fail("output must be a new writable file");
+    FILE *out=hawi_output(argv[5]);if(!out)fail("output must be a new writable file");
     if(fwrite(disk,1,bytes,out)!=bytes || fclose(out))fail("output write failed");
     free(menu);free(used);free(root_chain.ids);free(disk);
     puts("Menu updated; existing non-boot files preserved");return 0;

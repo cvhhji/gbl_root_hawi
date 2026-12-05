@@ -1,8 +1,14 @@
+#define _POSIX_C_SOURCE 200809L
 #include "patchs/core.h"
 #include "patchs/hawi.h"
 #include <stdlib.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <fcntl.h>
+#include <unistd.h>
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
 static int read_file(const char *filename, char **data, int32_t *size) {
     FILE *file = fopen(filename, "rb");
     if (!file) return -1;
@@ -47,8 +53,10 @@ int32_t main(int32_t argc, char* argv[]) {
         free(data);
         return EXIT_FAILURE;
     }
-    FILE* out = fopen(argv[2], "wbx");
+    int output_fd = open(argv[2], O_WRONLY | O_CREAT | O_EXCL | O_BINARY, 0600);
+    FILE* out = output_fd < 0 ? NULL : fdopen(output_fd, "wb");
     if (!out) {
+        if (output_fd >= 0) { close(output_fd); unlink(argv[2]); }
         printf("Failed to open output: %s\n", argv[2]);
         free(data);
         return EXIT_FAILURE;

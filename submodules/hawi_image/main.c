@@ -1,4 +1,4 @@
-#include <stdio.h>
+#include "output.h"
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
@@ -63,7 +63,7 @@ int main(int argc,char **argv) {
     entry(root,1,"STORE   ID ",0x20,(const uint8_t *)"HAWISTORE1",10);
     entry(root,2,"SETTINGSBIN",0x20,NULL,3072);
     memcpy(image+(1+fatsz)*512,fat,fatsz*512);
-    FILE *out=fopen(argv[2],"wbx");if(!out)fail("output must be a new writable file");
+    FILE *out=hawi_output(argv[2]);if(!out)fail("output must be a new writable file");
     if(fwrite(image,1,image_bytes,out)!=image_bytes || fclose(out))fail("output write failed");
     free(image);puts("Settings image ready");return 0;
 }
