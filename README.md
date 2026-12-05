@@ -1,38 +1,109 @@
-# 伪回锁
+# GBL Root Hawi
 
-基于 [gbl_root_canoe](https://github.com/cvhhji/gbl_root_canoe) 开发，适配 PYB110，沿用菜单交互、主题、语言及单文件 WebUI。
+[中文版](README_zh.md)
+
+`gbl_root_hawi` builds the **伪回锁** module and Windows, Linux and Android toolkits for PYB110. It is based on [gbl_root_canoe](https://github.com/cvhhji/gbl_root_canoe), retaining its BDS menu, EFI tools, themes, language selection and WebUI.
+
+The module patches the device's UefiSecApp and LinuxLoader. The boot path is:
 
 ```text
-原厂 UEFI + 修补的原机 UefiSecApp
+Stock UEFI + patched UefiSecApp
   -> qmcs:/EFI/Boot/bds.efi
   -> persist:/efisp/boot.efi
   -> Android
 ```
 
-qmcs 通过已挂载文件系统更新，保留原有非启动文件。菜单设置位于 persist:/efisp/settings.fat。设备端配齐重启、BL、ARB 三组 EFI 工具和五个 Android 原生工具。
+The mounted `qmcs` filesystem holds `bds.efi`; `persist/efisp` holds the Android loader, boot entries, tools and menu settings. Normal module installation updates files on the mounted filesystem and preserves the other qmcs files.
 
-## 安装与升级
+## Builder Guide
 
-安装时依次选择语言、可选分区修补、是否首次安装。首次安装处理当前槽位；选择否时安装 OTA 更新模块。可选分区修补只处理用户选择的当前槽位。
+### Prerequisites
 
-系统升级后、重启前，在 WebUI 点击“刷写到另一槽位”。程序读取目标槽位自己的 UefiSecApp 和系统启动容器进行修补，勾选“更新 qmcs”时同时更新菜单及启动文件。关闭该选项仍处理目标槽位 UefiSecApp。调试模式只在模块 tmp 中生成文件。
-
-“仅更新BDS和工具”更新 qmcs 菜单及 persist 上的工具与入口，保留 Android 启动文件和菜单设置。“修补当前槽位分区”只执行已选择的 vendor_boot 或 super 操作，两项不能同时选择。
-
-支持原厂、已识别的旧版修补和本项目已修补的输入，重复修补结果一致。未识别或损坏的输入停止处理。替换 boot.efi 前保留旧文件为 boot_backup.efi，内容相同时保留现有备用文件。临时输入在操作结束后删除；日志和状态放在模块自身 tmp 中，不建立额外备份目录。卸载模块会移除管理工具，已写入的启动文件仍保留。
-
-模块仅包含安装与运行文件。安装校验通过并完成操作后删除 SHA256SUMS；构建标识、摘要和许可声明在云端源码及构建附件中提供。
-
-## 构建
+Build on Linux with GCC, Clang, LLD, LLVM, Make, ZIP, Python 3, `uuid-dev` and `liblzma-dev`. Windows cross-compilation also needs MinGW-w64. Android builds need an Android NDK:
 
 ```sh
+export NDK_PATH=/path/to/android-ndk
+python3 -m pip install tree-sitter-language-pack==1.29.0
 make -C submodules/uefi build tools
-make -C targets/magisk_module build NDK_PATH=/path/to/ndk
-make -C targets/toolkit_linux build
-make -C targets/toolkit_windows build
-make -C targets/toolkit_android build NDK_PATH=/path/to/ndk
 ```
 
-GitHub Actions 提供 toolkit_windows、toolkit_linux、toolkit_android 和 magisk_module 四个产物，解压后直接得到运行文件，不包含内层 ZIP 和设备镜像。原生工具支持 Linux、Windows 和 Android；输出镜像必须使用新文件路径。
+Device images are not required to build the distributable packages.
 
-来源与许可见 [NOTICE.md](NOTICE.md) 和 [LICENSE](LICENSE)。构建、主机测试和设备启动分别验证。
+### Build Targets
+
+| Command | Output |
+| --- | --- |
+| `make target_toolkit_windows` | `targets/toolkit_windows/build/toolkit_windows.zip` |
+| `make target_toolkit_linux` | `targets/toolkit_linux/build/toolkit_linux.zip` |
+| `make target_toolkit_android` | `targets/toolkit_android/build/toolkit_android.zip` |
+| `make target_magisk_module` | `targets/magisk_module/build/module_android.zip` |
+
+[GitHub Actions](https://github.com/cvhhji/gbl_root_hawi/actions/workflows/build.yml) provides the same four packages as `toolkit_windows`, `toolkit_linux`, `toolkit_android` and `magisk_module`. Each artifact ZIP contains its files directly. BDS and the native patching tools are included in these packages.
+
+## User Guide
+
+### 1. Using the Module
+
+The module requires root and currently targets **PYB110 (Hawi)**. Image compatibility is checked before writing; unknown or damaged inputs stop the operation. Successful patching of one firmware does not establish compatibility with every firmware version.
+
+Install `magisk_module.zip` through KernelSU, Magisk or APatch. Use the volume keys to select:
+
+1. **Language:** volume up for Chinese, volume down for English. After ten seconds the current language is retained.
+2. **Optional partition patch:** enable or skip; when enabled, choose `vendor_boot` or `super`. This choice applies to the current slot.
+3. **First installation:** volume up prepares the current-slot entry and places the boot files; volume down installs the OTA management module only.
+
+Replacing an existing `boot.efi` saves its previous contents as `persist/efisp/boot_backup.efi`. Installing identical contents leaves the existing backup intact. Logs and temporary files use the module's own `tmp` directory.
+
+### 2. Using the Toolkits
+
+Extract the package for your platform. Supply the same device and firmware's UefiSecApp image and an `android_esp` container or extracted LinuxLoader EFI file:
+
+```sh
+sh build.sh /path/to/uefisecapp.img /path/to/android_esp.img - /path/to/new-output
+```
+
+On Windows:
+
+```bat
+build.bat C:\images\uefisecapp.img C:\images\android_esp.img - C:\images\new-output
+```
+
+The third argument is optional `qmcs.img` input; `-` generates the qmcs file tree without rebuilding an image. The output directory must be new. Known stock and already-patched inputs are accepted and produce the same canonical patched files.
+
+Outputs include `uefisecapp.img`, `qmcs/EFI/Boot/bds.efi` and `efisp/` with `boot.efi`, entries, settings and EFI tools. The toolkit generates files; installation on the device is manual. Use the module for the automated mounted-filesystem installation flow.
+
+### 3. OTA Upgrade
+
+After an OTA completes and before rebooting, open **BL Flasher** in the module WebUI:
+
+| Control | Operation |
+| --- | --- |
+| Flash To Other Slot | Patch and write the target slot's own UefiSecApp. |
+| Update qmcs | Also update BDS and the boot files. Enabled by default. |
+| Update BDS & Tools Only | Update BDS and EFI tools while retaining Android's loader and saved settings. |
+| Patch Current Slot | Apply the selected `vendor_boot` or `super` operation to the active slot. |
+| Debug Mode | Generate files in module `tmp` without writing partitions. |
+
+The inactive slot uses its own TA and loader container. Files from the active slot are not copied over as a substitute. Keep **Update qmcs** enabled when the boot files need refreshing.
+
+### 4. Boot Menu and Tools
+
+BDS retains Canoe's volume-key menu and EFI application loading. `Android Tools` contains **Reboot Tools**, **BL Tools** and **ARB Tools**. Language and default-entry settings are retained across normal updates.
+
+### 5. File Reference
+
+| File | Location / purpose |
+| --- | --- |
+| `bds.efi` | `qmcs:/EFI/Boot/`, the BDS menu. |
+| `boot.efi` | `persist:/efisp/`, the patched Android loader. |
+| `boot_backup.efi` | The previous loader, retained when its replacement differs. |
+| `BOOTENTRIES` | Boot entry list, with paths relative to `persist/efisp`. |
+| `tools/ENTRIES` and `*Tools.efi` | The EFI tools submenu. |
+| `settings.fat` | Menu settings under `persist/efisp`. |
+| `bin/` | Platform-native extraction and patching tools. |
+
+Uninstalling the module removes its management files. Boot files already written to qmcs, persist and UefiSecApp remain in place.
+
+## Sources
+
+[Changelog](CHANGELOG.md) · [Contributors](Contributors.md) · [Source notices](NOTICE.md) · [License](LICENSE)

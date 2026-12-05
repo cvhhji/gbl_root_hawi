@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title id="pageTitle">伪回锁</title>
+  <title id="pageTitle">伪回锁 - BL Flasher</title>
   <style id="lightThemeStyle">
 :root {
   color-scheme: light;
@@ -1163,12 +1163,12 @@ const state = {
 
 const i18n = {
   zh: {
-    pageTitle: "伪回锁",
+    pageTitle: "伪回锁 - BL Flasher",
     ksuWebUI: "KernelSU Module WebUI",
     missingBridge: "缺少 WebUI 命令接口",
     invalidModuleInfo: "模块目录无效",
     invalidInitialStatus: "无法读取有效的模块状态与槽位",
-    heroDesc: "管理启动菜单与系统升级。",
+    heroDesc: "自动识别当前活动槽位，修补并写入目标槽位的 UefiSecApp；启用“更新 qmcs”后，同时更新 BDS、Android 启动文件和设备工具。",
     slotStatus: "槽位状态",
     refresh: "刷新",
     languageSwitch: "English",
@@ -1246,12 +1246,12 @@ const i18n = {
     startFail:"启动失败"
   },
   en: {
-    pageTitle: "伪回锁",
+    pageTitle: "Fake Lock - BL Flasher",
     ksuWebUI: "KernelSU Module WebUI",
     missingBridge: "WebUI command interface is missing",
     invalidModuleInfo: "Invalid module directory",
     invalidInitialStatus: "Cannot read valid module status and slots",
-    heroDesc: "Manage the boot menu and system updates.",
+    heroDesc: "Detect the active slot and patch the target slot's UefiSecApp. Enable Update qmcs to also update BDS, the Android loader and device tools.",
     slotStatus: "Slot Status",
     refresh: "Refresh",
     languageSwitch: "中文",
@@ -1942,9 +1942,9 @@ init();
   <header class="hero-card">
     <div>
       <p class="eyebrow" id="lblKsuWebUI">KernelSU Module WebUI</p>
-      <h1>伪回锁</h1>
+      <h1>BL Flasher</h1>
       <p class="hero-copy" id="heroDesc">
-        管理启动菜单与系统升级。
+        自动识别当前活动槽位，修补并写入目标槽位的 UefiSecApp；启用“更新 qmcs”后，同时更新 BDS、Android 启动文件和设备工具。
       </p>
     </div>
     <div class="hero-meta">

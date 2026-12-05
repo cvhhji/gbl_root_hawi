@@ -1,20 +1,16 @@
-$ cat .github/ISSUE_TEMPLATE/issue-template-bug.md
 ---
-name: 🐛 错误报告 | Bug Report
-about: 请详细描述您使用过程中遇到的问题。| Please describe in detail the problems you encountered in the process of using.
-title: "🐛 一些问题。。。 | [Bug] Some problem..."
-labels: ["bug"]
+name: 错误报告 / Bug report
+about: 模块或工具包使用问题 / Module or toolkit issue
+title: "[Bug] "
+labels: [bug]
 ---
 
-<!-- 请在您提交 bug 之前，回答以下这些问题。 | Please answer these questions before you submit a bug. -->
+### 模块或工具包版本 / Version
 
-#### 您使用的版本？ | Your usage version?
+### 设备、固件及平台 / Device, firmware and platform
 
-#### 您使用的机型？ | Your phone model?
+### 操作步骤 / Steps to reproduce
 
-#### 您的ABL镜像？提供链接（网盘）。 | Your abl.img? Provide link(Netdisk).
+### 实际结果和错误日志 / Actual result and error log
 
-#### 您遇到了什么问题？ | What are your problems?
-
-#### 您期望的结果是怎样的？ | What is your expected outcome?
-
+### 预期结果 / Expected result

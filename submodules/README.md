@@ -1,10 +1,10 @@
-### Submodules
-dependences of the project
-# uefi
-builds the superfastboot BDS (BDS.efi), flashed raw to the efisp partition
-# ablfvextractor
-extracts the ABL firmware volume (extractfv)
-# patcher
-core patching engine (patch_abl)
-# magisk_tools
-partition patching tools for the magisk module (patch_tools: magiskboot built from source with vendor_boot/super patching integrated)
+# Build dependencies
+
+| Directory | Purpose |
+| --- | --- |
+| `uefi` | BDS menu and the three standalone EFI tools. |
+| `hawi_ta` | Native UefiSecApp patcher and its payload. |
+| `hawi_image` | FAT image update, settings and geometry tools. |
+| `ablfvextractor` | LinuxLoader extraction from firmware volumes. |
+| `patcher` | AArch64 loader analysis and patching. |
+| `magisk_tools` | Module installer and optional Android partition tool. |
