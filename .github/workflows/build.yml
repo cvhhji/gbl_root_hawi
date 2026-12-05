@@ -89,6 +89,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ./tools/hawi_image.exe check-settings settings.fat
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./tools/hawi_image.exe export-boot settings.fat exported-boot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ./tools/hawi_image.exe settings settings.fat
           if ($LASTEXITCODE -eq 0) { throw "An existing output was overwritten" }
           & ./tools/patch_abl.exe settings.fat invalid.efi

@@ -28,6 +28,8 @@ done
 sh "$MODPATH/bin/bl_flasher.sh" set-language "$install_lang" >/dev/null || abort "Cannot save language"
 ui_print "- 正在检查并安装 / Checking and installing"
 if ! sh "$MODPATH/bin/bl_flasher.sh" install; then
+  install_error=$(tail -n 1 /data/adb/gbl-root-hawi/operation.log 2>/dev/null)
+  [ -z "$install_error" ] || ui_print "! $install_error"
   abort "安装失败，备份与日志已保留 / Installation failed; backups and logs retained"
 fi
 touch "$MODPATH/skip_mount" || abort "Cannot save module state"

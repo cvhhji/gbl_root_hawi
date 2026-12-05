@@ -3,9 +3,14 @@
 #include <stdint.h>
 #include <string.h>
 #include <errno.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
 
 static uint8_t *disk,*table,*used;
 static uint32_t bytes,sector,spc,reserved,copies,fat_sectors,root_entries,root_at,data_at,clusters,kind;
+static int editing;
 static void fail(const char *s) { fprintf(stderr,"error: %s\n",s);exit(1); }
 static uint16_t r16(const uint8_t *p) { return p[0]|(uint16_t)p[1]<<8; }
 static uint32_t r32(const uint8_t *p) { return r16(p)|(uint32_t)r16(p+2)<<16; }
@@ -71,7 +76,7 @@ static void walk(uint32_t first,int root,int clear,unsigned depth) {
         if(e[11]==15) { if(!long_count)long_first=i;long_count++;if(long_count>20)fail("invalid long filename");continue; }
         if((e[11]&8) || e[0]=='.') { long_count=0;continue; }
         uint32_t start=r16(e+26);if(kind==32)start|=(uint32_t)r16(e+20)<<16;
-        int remove=clear || (root && (!memcmp(e,"EFI        ",11) || !memcmp(e,"EFISP      ",11)));
+        int remove=clear || (editing && root && (!memcmp(e,"EFI        ",11) || !memcmp(e,"EFISP      ",11)));
         if(e[11]&16)walk(start,0,remove,depth+1);
         else if(start) {
             CHAIN f=chain(start);
@@ -112,15 +117,92 @@ static void dots(uint32_t self,uint32_t parent) {
     p+=32;memcpy(p,"..         ",11);p[11]=16;
     w16(p+20,(uint16_t)(parent>>16));w16(p+26,(uint16_t)parent);
 }
+static void new_directory(const char *path) {
+#ifdef _WIN32
+    if(_mkdir(path))fail("cannot create new export directory");
+#else
+    if(mkdir(path,0700))fail("cannot create new export directory");
+#endif
+}
+static char *child_path(const char *parent,const char *name) {
+    if(!*name || !strcmp(name,".") || !strcmp(name,"..") || strchr(name,'/') || strchr(name,'\\'))fail("invalid exported filename");
+    size_t a=strlen(parent),b=strlen(name),n=a+b+2;if(n>4096)fail("export path is too long");
+    char *p=malloc(n);if(!p)fail("out of memory");memcpy(p,parent,a);p[a]='/';memcpy(p+a+1,name,b+1);return p;
+}
+static void export_directory(uint32_t first,int root,const char *path,unsigned depth) {
+    if(depth>16)fail("export nesting exceeds limit");
+    CHAIN c={NULL,0};if(!root || kind==32)c=chain(first);
+    uint16_t longname[260];unsigned pending=0,lfn=0;uint8_t checksum=0;
+    for(uint32_t i=0;;i++) {
+        uint8_t *e=directory_entry(&c,root,i);if(!e || !e[0])break;
+        if(e[0]==0xe5) { pending=0;lfn=0;continue; }
+        if(e[11]==15) {
+            unsigned order=e[0]&31;
+            if(e[0]&0x40) { pending=order;lfn=1;checksum=e[13];for(unsigned k=0;k<260;k++)longname[k]=0xffff; }
+            if(!order || order>20 || order!=pending || checksum!=e[13])fail("invalid export long filename");
+            unsigned at=(order-1)*13;
+            for(unsigned j=0;j<13;j++)longname[at+j]=r16(e+(j<5?1+j*2:j<11?14+(j-5)*2:28+(j-11)*2));
+            pending--;continue;
+        }
+        if((e[11]&8) || e[0]=='.') { pending=0;lfn=0;continue; }
+        char name[1041];unsigned used_name=0;
+        if(pending)fail("incomplete export long filename");
+        if(lfn) {
+            uint8_t sum=0;for(unsigned j=0;j<11;j++)sum=(uint8_t)(((sum&1)<<7)+(sum>>1)+e[j]);
+            if(sum!=checksum)fail("export filename checksum differs");
+            for(unsigned j=0;j<260 && longname[j] && longname[j]!=0xffff;j++) {
+                uint32_t ch=longname[j];
+                if(ch>=0xd800 && ch<=0xdbff) {
+                    if(j+1>=260 || longname[j+1]<0xdc00 || longname[j+1]>0xdfff)fail("invalid export Unicode");
+                    ch=0x10000+((ch-0xd800)<<10)+(longname[++j]-0xdc00);
+                } else if(ch>=0xdc00 && ch<=0xdfff)fail("invalid export Unicode");
+                if(ch<0x80)name[used_name++]=(char)ch;
+                else if(ch<0x800) { name[used_name++]=(char)(0xc0|(ch>>6));name[used_name++]=(char)(0x80|(ch&63)); }
+                else if(ch<0x10000) { name[used_name++]=(char)(0xe0|(ch>>12));name[used_name++]=(char)(0x80|((ch>>6)&63));name[used_name++]=(char)(0x80|(ch&63)); }
+                else { name[used_name++]=(char)(0xf0|(ch>>18));name[used_name++]=(char)(0x80|((ch>>12)&63));name[used_name++]=(char)(0x80|((ch>>6)&63));name[used_name++]=(char)(0x80|(ch&63)); }
+            }
+        } else {
+            for(unsigned j=0;j<8 && e[j]!=' ';j++)name[used_name++]=(char)e[j];
+            if(e[8]!=' ') { name[used_name++]='.';for(unsigned j=8;j<11 && e[j]!=' ';j++)name[used_name++]=(char)e[j]; }
+        }
+        name[used_name]=0;lfn=0;checksum=0;
+        if(root) {
+            if(!memcmp(e,"EFI        ",11))strcpy(name,"EFI");
+            else if(!memcmp(e,"EFISP      ",11))strcpy(name,"efisp");
+            else continue;
+        }
+        char *target=child_path(path,name);
+        uint32_t start=r16(e+26);if(kind==32)start|=(uint32_t)r16(e+20)<<16;
+        if(e[11]&16) { new_directory(target);export_directory(start,0,target,depth+1); }
+        else {
+            FILE *f=hawi_output(target);if(!f)fail("cannot create exported file");
+            uint32_t left=r32(e+28);
+            if(left) {
+                CHAIN data=chain(start);
+                for(uint32_t j=0;j<data.count && left;j++) {
+                    uint32_t amount=left<spc*sector?left:spc*sector;
+                    if(fwrite(block(data.ids[j]),1,amount,f)!=amount)fail("export write failed");
+                    left-=amount;
+                }
+                free(data.ids);if(left)fail("exported file chain is incomplete");
+            }
+            if(fclose(f))fail("export close failed");
+        }
+        free(target);
+    }
+    free(c.ids);
+}
 int hawi_update_menu(int argc,char **argv) {
     int check=argc==3 && !strcmp(argv[1],"check-settings");
-    if(!check && (argc!=6 || strcmp(argv[1],"qmcs"))) {
-        fprintf(stderr,"Usage: %s settings <new-output>\n       %s check-settings <image>\n       %s qmcs <original-image> <BootMenu.efi> <block-bytes> <new-output>\n",argv[0],argv[0],argv[0]);return 1;
+    int exporting=argc==4 && !strcmp(argv[1],"export-boot");
+    editing=!check && !exporting;
+    if(!check && !exporting && (argc!=6 || strcmp(argv[1],"qmcs"))) {
+        fprintf(stderr,"Usage: %s settings <new-output>\n       %s check-settings <image>\n       %s export-boot <image> <new-directory>\n       %s qmcs <original-image> <BootMenu.efi> <block-bytes> <new-output>\n",argv[0],argv[0],argv[0],argv[0]);return 1;
     }
     disk=read_file(argv[2],&bytes);sector=r16(disk+11);spc=disk[13];reserved=r16(disk+14);copies=disk[16];
     root_entries=r16(disk+17);fat_sectors=r16(disk+22);
     uint32_t total=r16(disk+19);if(!total)total=r32(disk+32);
-    char *tail="";errno=0;unsigned long expected=check?512:strtoul(argv[4],&tail,10);
+    char *tail="";errno=0;unsigned long expected=check?512:exporting?sector:strtoul(argv[4],&tail,10);
     if(errno || *tail || (sector!=512 && sector!=1024 && sector!=2048 && sector!=4096) || expected!=sector ||
        !spc || spc>128 || (spc&(spc-1)) || (uint64_t)spc*sector>65536 || !reserved || copies!=2 ||
        disk[510]!=0x55 || disk[511]!=0xaa || (uint64_t)total*sector!=bytes)fail("unsupported FAT geometry or block size");
@@ -137,6 +219,10 @@ int hawi_update_menu(int argc,char **argv) {
     used=calloc(clusters+2,1);if(!used)fail("out of memory");
     uint32_t root_cluster=kind==32?r32(disk+44):0;
     walk(root_cluster,1,0,0);
+    if(exporting) {
+        memset(used,0,clusters+2);new_directory(argv[3]);export_directory(root_cluster,1,argv[3],0);
+        free(used);free(disk);puts("Boot files exported");return 0;
+    }
     CHAIN root_chain={NULL,0};
     if(kind==32) {
         memset(used,0,clusters+2);root_chain=chain(root_cluster);
