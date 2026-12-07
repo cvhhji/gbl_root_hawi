@@ -81,7 +81,7 @@ After an OTA completes and before rebooting, open **BL Flasher** in the module W
 | Flash To Other Slot | Patch and write the target slot's own UefiSecApp. |
 | Update qmcs | Also update BDS and the boot files. Enabled by default. |
 | Update BDS & Tools Only | Update BDS and EFI tools while retaining Android's loader and saved settings. |
-| Patch Current Slot | Apply the selected `vendor_boot` operation to the active slot. |
+| Patch Current Slot | With Update qmcs enabled, update the current slot's UefiSecApp, qmcs and `persist/efisp` boot files, optionally including `vendor_boot`. With it disabled, patch only the selected `vendor_boot`. |
 | Debug Mode | Generate files in module `tmp` without writing partitions. |
 
 The inactive slot uses its own TA and loader container. Files from the active slot are not copied over as a substitute. Keep **Update qmcs** enabled when the boot files need refreshing.

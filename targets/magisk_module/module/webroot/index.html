@@ -1184,12 +1184,12 @@ const i18n = {
     taskStatus: "任务状态",
     flash: "刷写到另一槽位",
     bdsTools: "仅更新BDS和工具",
-    patchPart: "修补当前槽位分区",
+    patchPart: "修补当前槽位",
     confirmBdsTools: "确认更新 BDS/Tools",
     confirmPatchPart: "确认修补分区",
     modalBdsStep1: "更新启动菜单和工具，保留已有设置。",
     modalBdsStep2: "确认后开始更新。",
-    modalPatchStep1: (slot) => `将对当前活动槽位 ${slot} 执行勾选的修补操作。调试模式下不会执行实际修补。`,
+    modalPatchStep1: (slot, qmcs, vendor, debug) => `当前槽位 ${slot}：${qmcs ? `修补 uefisecapp${slot}，从 android_esp${slot} 更新启动文件，并更新 qmcs 和 efisp` : "单独修补 vendor_boot"}${qmcs && vendor ? "，同时修补 vendor_boot" : ""}。${debug ? "调试模式只生成文件，不写入分区。" : ""}`,
     modalPatchStep2: "第二次确认：修补分区属于高风险操作，错误会导致系统无法启动，确认后立即执行。",
     toastStartBdsTools: "BDS/Tools 更新任务已启动",
     toastBdsToolsDone: "BDS/Tools 更新任务运行成功",
@@ -1270,7 +1270,7 @@ const i18n = {
     confirmPatchPart: "Confirm Partition Patch",
     modalBdsStep1: "Update the boot menu and tools, keeping your settings.",
     modalBdsStep2: "The update starts after confirmation.",
-    modalPatchStep1: (slot) => `Will patch the current active slot ${slot} with the selected option. Debug mode does not write partitions.`,
+    modalPatchStep1: (slot, qmcs, vendor, debug) => `Current slot ${slot}: ${qmcs ? `patch uefisecapp${slot}, prepare boot files from android_esp${slot}, and update qmcs and efisp` : "patch vendor_boot only"}${qmcs && vendor ? ", including vendor_boot" : ""}.${debug ? " Debug mode prepares files without writing partitions." : ""}`,
     modalPatchStep2: "2nd Confirm: Partition patching is high-risk, bad patch may cause boot failure. Start immediately after confirm.",
     toastStartBdsTools: "BDS/Tools update started",
     toastBdsToolsDone: "BDS/Tools update task succeeded",
@@ -1555,7 +1555,7 @@ function renderStatus(status) {
   elements.flashButton.textContent = t.flash;
   elements.flashButton.disabled = run || !canOperate || status.INSTALLED !== "1";
   elements.bdsToolsButton.disabled = run || !canOperate || status.INSTALLED !== "1";
-  elements.patchPartButton.disabled = run || !canOperate || !getSelectedPatchName();
+  elements.patchPartButton.disabled = run || !canOperate || (!elements.updateQmcsCheckbox.checked && !getSelectedPatchName());
   elements.clearLogButton.disabled = run || !canOperate;
   renderTable(cur, tar);
 }
@@ -1670,6 +1670,10 @@ function getSelectedPatchName() {
   return "";
 }
 
+function getCurrentPatchArgString() {
+  return [`qmcs=${elements.updateQmcsCheckbox.checked ? "1" : "0"}`, getPatchArgString()].filter(Boolean).join(",");
+}
+
 function openConfirmModal(action) {
   const t = i18n[state.lang];
   state.pendingAction = action;
@@ -1680,7 +1684,7 @@ function openConfirmModal(action) {
     elements.nextConfirmButton.textContent = t.continue;
   } else if (action === "patch-part") {
     document.querySelector("#modalTitle").textContent = t.confirmPatchPart;
-    elements.confirmText.textContent = t.modalPatchStep1(state.status?.CURRENT_SLOT || "?");
+    elements.confirmText.textContent = t.modalPatchStep1(state.status?.CURRENT_SLOT || "?", elements.updateQmcsCheckbox.checked, elements.patchVendorBootCheckbox.checked, elements.debugModeCheckbox.checked);
     elements.nextConfirmButton.textContent = t.continue;
   } else {
     document.querySelector("#modalTitle").textContent = t.confirmFlash;
@@ -1716,7 +1720,7 @@ function handleConfirmProgress() {
       return;
     } else if(state.pendingAction === "patch-part"){
       state.confirmStep = 2;
-      elements.confirmText.textContent = t.modalPatchStep2;
+      elements.confirmText.textContent = elements.debugModeCheckbox.checked ? t.modalStep1Debug : t.modalPatchStep2;
       elements.nextConfirmButton.textContent = state.lang === "zh" ? "确认修补" : "Confirm Patch";
       return;
     }
@@ -1792,7 +1796,7 @@ function startPatchPart() {
   const t = i18n[state.lang];
   const currentSlot = state.status?.CURRENT_SLOT || "?";
   const startMessage = `${t.toastStartPatch} (${t.currentSlot}: ${currentSlot})`;
-  return startTask("start-patch", getPatchArgString(), startMessage, "current", currentSlot);
+  return startTask("start-patch", getCurrentPatchArgString(), startMessage, "current", currentSlot);
 }
 
 function startBdsTools() {
@@ -1899,6 +1903,9 @@ async function init() {
 
   elements.patchPartButton.addEventListener("click", () => openConfirmModal("patch-part"));
   elements.patchVendorBootCheckbox.addEventListener("change", () => {
+    if (state.status) renderStatus(state.status);
+  });
+  elements.updateQmcsCheckbox.addEventListener("change", () => {
     if (state.status) renderStatus(state.status);
   });
   elements.clearLogButton.addEventListener("click", clearLog);

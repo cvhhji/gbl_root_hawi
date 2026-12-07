@@ -502,6 +502,15 @@ exec_patch_by_args() {
 run_patch() {
   arg_str="$1"
 
+  case ",$arg_str," in
+  *,qmcs=1,*)
+    current_mode=update-qmcs
+    case ",$arg_str," in *,debug=1,*) current_mode=debug ;; esac
+    run_flash "$current_mode,$arg_str" current
+    return $?
+    ;;
+  esac
+
   ensure_runtime
   mkdir "$LOCK_DIR" 2>/dev/null || {
     write_log "$TEXT_BUSY"
@@ -620,6 +629,8 @@ set_language() {
 
 run_flash() {
   mode_full=$1
+  target_scope=${2:-other}
+  case "$target_scope" in current | other) ;; *) return 1 ;; esac
   base_mode=${mode_full%%,*}
   patch_args=""
   case "$mode_full" in *,*) patch_args=${mode_full#*,} ;; esac
@@ -627,6 +638,7 @@ run_flash() {
   current_slot=$(detect_current_slot)
   target_slot=$(other_slot "$current_slot")
   [ -n "$current_slot" ] && [ -n "$target_slot" ] || return 1
+  [ "$target_scope" != current ] || target_slot=$current_slot
   case "$base_mode" in
   install)
     operation=install

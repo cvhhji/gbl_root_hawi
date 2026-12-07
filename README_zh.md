@@ -81,7 +81,7 @@ OTA 完成、重启前，打开模块 WebUI **BL Flasher**：
 | 刷写到另一槽位 | 读取目标槽位自身的 UefiSecApp，修补并写回。 |
 | 更新 qmcs | 同时更新 BDS 和启动文件，默认开启。 |
 | 仅更新BDS和工具 | 更新 BDS 与 EFI 工具，保留 Android 启动文件和菜单设置。 |
-| 修补当前槽位分区 | 对当前活动槽位执行勾选的 `vendor_boot` 修补。 |
+| 修补当前槽位 | 开启“更新 qmcs”时，处理当前槽位 UefiSecApp、qmcs 和 `persist/efisp` 启动文件，可同时修补 `vendor_boot`；关闭时单独修补所选 `vendor_boot`。 |
 | 调试模式 | 只在模块 `tmp` 生成文件，不写入分区。 |
 
 目标槽位使用自己的 TA 和启动容器，不使用当前槽位的固件代替。启动文件需要更新时，保持“更新 qmcs”开启。
