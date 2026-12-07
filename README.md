@@ -49,7 +49,7 @@ The module requires root and currently targets **PYB110 (Hawi)**. Image compatib
 Install `magisk_module.zip` through KernelSU, Magisk or APatch. Use the volume keys to select:
 
 1. **Language:** volume up for Chinese, volume down for English. After ten seconds the current language is retained.
-2. **Optional partition patch:** enable or skip; when enabled, choose `vendor_boot` or `super`. This choice applies to the current slot.
+2. **Optional partition patch:** enable or skip; when enabled, choose `vendor_boot`. This choice applies to the current slot.
 3. **First installation:** volume up prepares the current-slot entry and places the boot files; volume down installs the OTA management module only.
 
 Replacing an existing `boot.efi` saves its previous contents as `persist/efisp/boot_backup.efi`. Installing identical contents leaves the existing backup intact. Logs and temporary files use the module's own `tmp` directory.
@@ -81,7 +81,7 @@ After an OTA completes and before rebooting, open **BL Flasher** in the module W
 | Flash To Other Slot | Patch and write the target slot's own UefiSecApp. |
 | Update qmcs | Also update BDS and the boot files. Enabled by default. |
 | Update BDS & Tools Only | Update BDS and EFI tools while retaining Android's loader and saved settings. |
-| Patch Current Slot | Apply the selected `vendor_boot` or `super` operation to the active slot. |
+| Patch Current Slot | Apply the selected `vendor_boot` operation to the active slot. |
 | Debug Mode | Generate files in module `tmp` without writing partitions. |
 
 The inactive slot uses its own TA and loader container. Files from the active slot are not copied over as a substitute. Keep **Update qmcs** enabled when the boot files need refreshing.

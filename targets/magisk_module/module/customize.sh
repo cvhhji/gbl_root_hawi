@@ -1,81 +1,161 @@
 #!/system/bin/sh
+
 SKIPMOUNT=false
 case "$ARCH" in arm64) ;; *) abort "Unsupported architecture" ;; esac
 MODDIR=$MODPATH
 export MODDIR
 export KSU_MODULE=gbl_root_hawi
-set_perm_recursive "$MODPATH" 0 0 0755 0644
-set_perm_recursive "$MODPATH/bin" 0 0 0700 0700
 cd "$MODPATH" || abort "Cannot open module directory"
 sha256sum -c SHA256SUMS >/dev/null 2>&1 || abort "Module integrity check failed"
-read_key_once() {
-  timeout 0.5 getevent -l 2>/dev/null | sed -n '/KEY_VOLUMEUP.*DOWN/{s/.*/up/p;q;}; /KEY_VOLUMEDOWN.*DOWN/{s/.*/down/p;q;}'
-}
-install_lang=$(ksud module config get user_lang 2>/dev/null)
-case "$install_lang" in zh | en) ;; *) install_lang=$(cat /data/adb/modules/gbl_root_hawi/tmp/language 2>/dev/null) ;; esac
-case "$install_lang" in zh | en) ;;
-*) case "$(getprop persist.sys.locale)" in zh*) install_lang=zh ;; *) install_lang=en ;; esac ;;
-esac
-ui_print "请选择语言 / Select language"
-ui_print "Vol+ 中文 | Vol- English | 10s: $install_lang"
-language_start=$(date +%s)
-while [ "$(($(date +%s) - language_start))" -lt 10 ]; do
-  keyevent=$(read_key_once)
-  case "$keyevent" in
-  up)
-    install_lang=zh
-    break
-    ;;
-  down)
-    install_lang=en
-    break
-    ;;
-  esac
-done
-sh "$MODPATH/bin/bl_flasher.sh" set-language "$install_lang" >/dev/null || abort "Cannot save language"
+
 read_volume_key() {
+  timeout 0.5 getevent -l 2>/dev/null |
+    sed -n '/KEY_VOLUMEUP.*DOWN/{s/.*/up/p;q;}; /KEY_VOLUMEDOWN.*DOWN/{s/.*/down/p;q;}'
+}
+wait_volume_key() {
   while true; do
-    event=$(read_key_once)
-    [ -z "$event" ] || {
-      printf '%s\n' "$event"
-      return
-    }
+    keyevent=$(read_volume_key)
+    case "$keyevent" in up | down) printf '%s\n' "$keyevent"; return ;; esac
   done
 }
-say() { if [ "$install_lang" = zh ]; then ui_print "$1"; else ui_print "$2"; fi; }
-say "正在验证设备型号" "Verifying device model"
-[ "$(getprop ro.product.model)" = PYB110 ] || abort "Unsupported device"
-say "设备验证完成：$(getprop ro.product.model)" "Device verified: $(getprop ro.product.model)"
-say "是否修补额外分区？音量+ 选择，音量- 跳过" "Extra partition patch? Vol+ select, Vol- skip"
-extra_args=""
-if [ "$(read_volume_key)" = up ]; then
-  say "音量+ vendor_boot，音量- super" "Vol+ vendor_boot, Vol- super"
-  if [ "$(read_volume_key)" = up ]; then extra_args=vendor_boot=1; else extra_args=super=1; fi
-fi
-if [ -n "$extra_args" ]; then
-  say "正在修补当前槽位分区" "Patching current slot"
-  sh "$MODPATH/bin/bl_flasher.sh" patch "$extra_args" || abort "Partition patch failed"
-fi
-say "请选择是否第一次安装" "Is this your first installation?"
-say "音量上：是，安装启动文件" "Vol+ YES: install boot files"
-say "音量下：否，只安装 OTA 更新模块" "Vol- NO: install OTA update module only"
-install_mode=skip-qmcs
-if [ "$(read_volume_key)" = up ]; then install_mode=install; fi
-say "正在检查并安装" "Checking and installing"
-if [ "$install_mode" = install ]; then
-  install_command=install
-  install_action=flash
+detect_default_language() {
+  saved_language=$(ksud module config get user_lang 2>/dev/null)
+  case "$saved_language" in zh | en) echo "$saved_language"; return ;; esac
+  saved_language=$(cat /data/adb/modules/gbl_root_hawi/tmp/language 2>/dev/null)
+  case "$saved_language" in zh | en) echo "$saved_language"; return ;; esac
+  system_locale=$(getprop persist.sys.locale 2>/dev/null)
+  [ -n "$system_locale" ] || system_locale=$(getprop ro.product.locale 2>/dev/null)
+  case "$system_locale" in zh*) echo zh ;; *) echo en ;; esac
+}
+
+LANG=$(detect_default_language)
+ui_print "============================================="
+ui_print "  Please select language / 请选择语言"
+ui_print "  Vol+ = Chinese  |  Vol- = English"
+ui_print "  10s keep current / 10秒后保持当前: $LANG"
+ui_print "============================================="
+language_start=$(date +%s)
+while [ "$(($(date +%s) - language_start))" -lt 10 ]; do
+  keyevent=$(read_volume_key)
+  case "$keyevent" in
+  up) LANG=zh; break ;;
+  down) LANG=en; break ;;
+  esac
+done
+
+if [ "$LANG" = zh ]; then
+  ui_print "[已选择中文 / Chinese selected]"
+  T_MENU="====================================="
+  T_VERIFY="- 正在验证设备型号"
+  T_DEVICE_OK="- 设备验证完成："
+  T_DEVICE_FAIL="不支持此设备"
+  T_PERM="- 正在设置权限"
+  T_REQUIREMENTS="确保你的内核没有 Baseband Guard，设备 BL 已经解锁"
+  T_SOC="仅适用于 PYB110 / 骁龙 8 Elite Gen 5"
+  T_OPT_ASK="是否修补 vendor_boot 分区？"
+  T_OPT_YES="音量上 = 启用修补"
+  T_OPT_NO="音量下 = 跳过修补"
+  T_OPT_RUN="- 开始修补当前槽位 vendor_boot..."
+  T_OPT_DONE="vendor_boot 修补完成"
+  T_OPT_SKIP="已跳过额外修补步骤"
+  T_CHOICE="请选择是否第一次安装伪回锁"
+  T_YES="音量上 = 是，安装当前槽位启动文件"
+  T_NO="音量下 = 否，只安装 OTA 更新模块"
+  T_TIP_YES="选择是：修补当前槽位入口，更新 qmcs 菜单与启动文件"
+  T_TIP_NO="选择否：保留现有启动文件，安装 OTA 更新模块"
+  T_OTA_TIP="每次 OTA 完成后、重启前，请打开模块更新另一槽位"
+  T_INSTALL="- 正在安装启动文件"
+  T_UPDATE="- 正在安装 OTA 更新模块"
+  T_NO_SLOT="无法识别当前槽位，已中止安装"
+  T_PATCH_FAIL="修补失败，已中止安装"
+  T_LANGUAGE_FAIL="无法保存语言设置"
+  T_DONE="安装完成，请重启系统即可"
 else
-  install_command=""
+  ui_print "[English selected / 已选择英文]"
+  T_MENU="====================================="
+  T_VERIFY="- Verifying device model"
+  T_DEVICE_OK="- Device verified:"
+  T_DEVICE_FAIL="Unsupported device"
+  T_PERM="- Setting permissions"
+  T_REQUIREMENTS="Ensure your kernel has no Baseband Guard and the bootloader is unlocked"
+  T_SOC="For PYB110 / Snapdragon 8 Elite Gen 5 only"
+  T_OPT_ASK="Patch the vendor_boot partition?"
+  T_OPT_YES="Vol+ = Enable patch"
+  T_OPT_NO="Vol- = Skip patch"
+  T_OPT_RUN="- Patching vendor_boot in the current slot..."
+  T_OPT_DONE="vendor_boot patch completed"
+  T_OPT_SKIP="Extra patch skipped"
+  T_CHOICE="Is this your first installation?"
+  T_YES="Vol+ = YES: install boot files in the current slot"
+  T_NO="Vol- = NO: install the OTA update module only"
+  T_TIP_YES="YES: patch the current entry and update qmcs and boot files"
+  T_TIP_NO="NO: keep existing boot files and install the OTA update module"
+  T_OTA_TIP="After each OTA, update the other slot from this module before rebooting"
+  T_INSTALL="- Installing boot files"
+  T_UPDATE="- Installing the OTA update module"
+  T_NO_SLOT="Failed to detect the current slot, installation aborted"
+  T_PATCH_FAIL="Patch failed, installation aborted"
+  T_LANGUAGE_FAIL="Cannot save language settings"
+  T_DONE="Installation completed, please reboot"
 fi
-if [ -n "$install_command" ] && ! sh "$MODPATH/bin/bl_flasher.sh" "$install_action" "$install_command"; then
-  install_error=$(tail -n 1 "$MODPATH/tmp/flash.log" 2>/dev/null)
-  [ -z "$install_error" ] || ui_print "! $install_error"
-  abort "安装失败 / Installation failed"
+
+ui_print "$T_VERIFY"
+model=$(getprop ro.product.model 2>/dev/null)
+[ "$model" = PYB110 ] || abort "$T_DEVICE_FAIL: $model"
+case "$(getprop ro.soc.model):$(getprop ro.board.platform)" in
+SM8975:* | *:hawi) ;;
+*) abort "$T_DEVICE_FAIL" ;;
+esac
+case "$(getprop ro.boot.slot_suffix 2>/dev/null)" in
+_a) current_slot=_a ;;
+_b) current_slot=_b ;;
+*) abort "$T_NO_SLOT" ;;
+esac
+ui_print "$T_DEVICE_OK $model / $(getprop ro.build.version.incremental)"
+ui_print "$T_PERM"
+set_perm_recursive "$MODPATH" 0 0 0755 0644
+set_perm_recursive "$MODPATH/bin" 0 0 0700 0700
+sh "$MODPATH/bin/bl_flasher.sh" set-language "$LANG" >/dev/null || abort "$T_LANGUAGE_FAIL"
+
+ui_print ""
+ui_print "$T_MENU"
+ui_print "$T_REQUIREMENTS"
+ui_print "$T_SOC"
+ui_print "$T_MENU"
+ui_print ""
+ui_print "$T_OPT_ASK"
+ui_print "$T_OPT_YES"
+ui_print "$T_OPT_NO"
+if [ "$(wait_volume_key)" = up ]; then
+  ui_print "$T_OPT_RUN ($current_slot)"
+  sh "$MODPATH/bin/bl_flasher.sh" patch vendor_boot=1 || abort "$T_PATCH_FAIL"
+  ui_print "$T_OPT_DONE"
+else
+  ui_print "$T_OPT_SKIP"
 fi
+
+ui_print ""
+ui_print "$T_MENU"
+ui_print "$T_CHOICE"
+ui_print "$T_YES"
+ui_print "$T_NO"
+ui_print "$T_TIP_YES"
+ui_print "$T_TIP_NO"
+ui_print "$T_OTA_TIP"
+ui_print "$T_MENU"
+if [ "$(wait_volume_key)" = up ]; then
+  ui_print "$T_INSTALL"
+  sh "$MODPATH/bin/bl_flasher.sh" flash install || abort "$T_PATCH_FAIL"
+else
+  ui_print "$T_UPDATE"
+fi
+
 if [ -d /data/adb/gbl-root-hawi ] && [ ! -L /data/adb/gbl-root-hawi ]; then
   rm -rf /data/adb/gbl-root-hawi || abort "Cannot remove old runtime directory"
 fi
 rm -f "$MODPATH/SHA256SUMS" "$MODPATH/skip_mount" || abort "Cannot finish installation"
 rm -rf "$MODPATH/META-INF" || abort "Cannot finish installation"
-say "安装完成" "Installation completed"
+ui_print ""
+ui_print "$T_MENU"
+ui_print "$T_DONE"
+ui_print "$T_MENU"

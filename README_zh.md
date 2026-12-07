@@ -49,7 +49,7 @@ make -C submodules/uefi build tools
 通过 KernelSU、Magisk 或 APatch 安装 `magisk_module.zip`，按音量键完成选择：
 
 1. **语言：**音量上中文，音量下英文；十秒未选择则保留当前语言。
-2. **额外分区修补：**选择启用或跳过；启用后选择 `vendor_boot` 或 `super`，作用于当前槽位。
+2. **额外分区修补：**选择启用或跳过；启用后修补当前槽位的 `vendor_boot`。
 3. **是否首次安装：**音量上处理当前槽位入口并布置启动文件；音量下只安装 OTA 更新管理模块。
 
 更新已有 `boot.efi` 前会把旧内容保留为 `persist/efisp/boot_backup.efi`。重复安装相同内容时，保留已有备用文件。日志和临时文件放在模块自身的 `tmp` 目录。
@@ -81,7 +81,7 @@ OTA 完成、重启前，打开模块 WebUI **BL Flasher**：
 | 刷写到另一槽位 | 读取目标槽位自身的 UefiSecApp，修补并写回。 |
 | 更新 qmcs | 同时更新 BDS 和启动文件，默认开启。 |
 | 仅更新BDS和工具 | 更新 BDS 与 EFI 工具，保留 Android 启动文件和菜单设置。 |
-| 修补当前槽位分区 | 对当前活动槽位执行勾选的 `vendor_boot` 或 `super` 操作。 |
+| 修补当前槽位分区 | 对当前活动槽位执行勾选的 `vendor_boot` 修补。 |
 | 调试模式 | 只在模块 `tmp` 生成文件，不写入分区。 |
 
 目标槽位使用自己的 TA 和启动容器，不使用当前槽位的固件代替。启动文件需要更新时，保持“更新 qmcs”开启。
