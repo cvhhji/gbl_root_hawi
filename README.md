@@ -2,7 +2,7 @@
 
 [中文版](README_zh.md)
 
-`gbl_root_hawi` builds the **伪回锁** module and Windows, Linux and Android toolkits for PYB110. It is based on [gbl_root_canoe](https://github.com/cvhhji/gbl_root_canoe), retaining its BDS menu, EFI tools, themes, language selection and WebUI.
+`gbl_root_hawi` builds the **伪回锁** module and Windows, Linux and Android toolkits for the **Snapdragon 8 Elite Gen 6 / Snapdragon 8 Elite Extreme Gen 6** chipset platforms. It is based on [gbl_root_canoe](https://github.com/cvhhji/gbl_root_canoe), retaining its BDS menu, EFI tools, themes, language selection and WebUI.
 
 The module patches the device's UefiSecApp and LinuxLoader. The boot path is:
 
@@ -44,7 +44,14 @@ Device images are not required to build the distributable packages.
 
 ### 1. Using the Module
 
-The module requires root and currently targets **PYB110 (Hawi)**. Image compatibility is checked before writing; unknown or damaged inputs stop the operation. Successful patching of one firmware does not establish compatibility with every firmware version.
+The module requires root. Use a kernel without Baseband Guard and an unlocked bootloader whenever possible. Installation and module operations identify the chipset platform without restricting the device model:
+
+| Chipset platform | SoC identifier |
+| --- | --- |
+| [Snapdragon 8 Elite Gen 6](https://www.qualcomm.com/smartphones/products/8-series/snapdragon-8-elite-gen-6-mobile-platform) | `SM8950` |
+| [Snapdragon 8 Elite Extreme Gen 6](https://www.qualcomm.com/smartphones/products/8-series/snapdragon-8-elite-extreme-gen-6-mobile-platform) | `SM8975` |
+
+The device must have a compatible UefiSecApp and Android loader, a mounted `qmcs` filesystem and the `persist/efisp` layout. These checks remain active; sharing a chipset does not establish firmware compatibility. Unknown or damaged images stop the operation before writing.
 
 Install `magisk_module.zip` through KernelSU, Magisk or APatch. Use the volume keys to select:
 

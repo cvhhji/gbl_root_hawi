@@ -46,12 +46,12 @@ done
 if [ "$LANG" = zh ]; then
   ui_print "[已选择中文 / Chinese selected]"
   T_MENU="====================================="
-  T_VERIFY="- 正在验证设备型号"
-  T_DEVICE_OK="- 设备验证完成："
-  T_DEVICE_FAIL="不支持此设备"
+  T_VERIFY="- 正在验证芯片平台"
+  T_DEVICE_OK="- 芯片平台验证完成："
+  T_DEVICE_FAIL="不支持此芯片平台"
   T_PERM="- 正在设置权限"
-  T_REQUIREMENTS="确保你的内核没有 Baseband Guard，设备 BL 已经解锁"
-  T_SOC="仅适用于 PYB110 / 骁龙 8 Elite Gen 5"
+  T_REQUIREMENTS="确保你的内核没有 Baseband Guard，请尽量解锁设备 BL 使用"
+  T_SOC="适用芯片平台：骁龙 8 Elite Gen 6 / 骁龙 8 Elite Extreme Gen 6"
   T_OPT_ASK="是否修补 vendor_boot 分区？"
   T_OPT_YES="音量上 = 启用修补"
   T_OPT_NO="音量下 = 跳过修补"
@@ -73,12 +73,12 @@ if [ "$LANG" = zh ]; then
 else
   ui_print "[English selected / 已选择英文]"
   T_MENU="====================================="
-  T_VERIFY="- Verifying device model"
-  T_DEVICE_OK="- Device verified:"
-  T_DEVICE_FAIL="Unsupported device"
+  T_VERIFY="- Verifying chipset platform"
+  T_DEVICE_OK="- Chipset platform verified:"
+  T_DEVICE_FAIL="Unsupported chipset platform"
   T_PERM="- Setting permissions"
-  T_REQUIREMENTS="Ensure your kernel has no Baseband Guard and the bootloader is unlocked"
-  T_SOC="For PYB110 / Snapdragon 8 Elite Gen 5 only"
+  T_REQUIREMENTS="Ensure your kernel has no Baseband Guard; use an unlocked bootloader whenever possible"
+  T_SOC="Chipset platforms: Snapdragon 8 Elite Gen 6 / Snapdragon 8 Elite Extreme Gen 6"
   T_OPT_ASK="Patch the vendor_boot partition?"
   T_OPT_YES="Vol+ = Enable patch"
   T_OPT_NO="Vol- = Skip patch"
@@ -101,17 +101,13 @@ fi
 
 ui_print "$T_VERIFY"
 model=$(getprop ro.product.model 2>/dev/null)
-[ "$model" = PYB110 ] || abort "$T_DEVICE_FAIL: $model"
-case "$(getprop ro.soc.model):$(getprop ro.board.platform)" in
-SM8975:* | *:hawi) ;;
-*) abort "$T_DEVICE_FAIL" ;;
-esac
+platform=$(sh "$MODPATH/bin/bl_flasher.sh" platform) || abort "$T_DEVICE_FAIL: $(getprop ro.soc.model) / $(getprop ro.board.platform)"
 case "$(getprop ro.boot.slot_suffix 2>/dev/null)" in
 _a) current_slot=_a ;;
 _b) current_slot=_b ;;
 *) abort "$T_NO_SLOT" ;;
 esac
-ui_print "$T_DEVICE_OK $model / $(getprop ro.build.version.incremental)"
+ui_print "$T_DEVICE_OK $platform / $model / $(getprop ro.build.version.incremental)"
 ui_print "$T_PERM"
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm_recursive "$MODPATH/bin" 0 0 0700 0700

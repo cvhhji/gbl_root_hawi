@@ -2,9 +2,9 @@
 
 ## Hawi 维护与适配
 
-[cvhhji](https://github.com/cvhhji) / zaomi：维护本仓库，完成 PYB110（Hawi）启动入口、原生修补工具、qmcs 文件更新、模块与四个平台产物的集成及文档整理。
+[cvhhji](https://github.com/cvhhji) / zaomi：维护本仓库，完成骁龙 8 Elite Gen 6 / 骁龙 8 Elite Extreme Gen 6 平台的启动入口、原生修补工具、qmcs 文件更新、模块与平台产物的集成及文档整理。
 
-Maintains the Hawi adaptation, native patching tools, mounted qmcs updates, module, platform packages and documentation.
+Maintains the Snapdragon 8 Elite Gen 6 / Snapdragon 8 Elite Extreme Gen 6 adaptation, native patching tools, mounted qmcs updates, module, platform packages and documentation.
 
 ## 上游项目
 

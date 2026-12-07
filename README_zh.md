@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-`gbl_root_hawi` 为 PYB110 提供**伪回锁模块**及 Windows、Linux、Android 工具包。项目基于 [gbl_root_canoe](https://github.com/cvhhji/gbl_root_canoe)，沿用 BDS 菜单、EFI 工具、主题、语言切换和 WebUI。
+`gbl_root_hawi` 为**骁龙 8 Elite Gen 6 / 骁龙 8 Elite Extreme Gen 6** 芯片平台提供**伪回锁模块**及 Windows、Linux、Android 工具包。项目基于 [gbl_root_canoe](https://github.com/cvhhji/gbl_root_canoe)，沿用 BDS 菜单、EFI 工具、主题、语言切换和 WebUI。
 
 模块修补原机 UefiSecApp 和 LinuxLoader，启动路径为：
 
@@ -44,7 +44,14 @@ make -C submodules/uefi build tools
 
 ### 1. 安装模块
 
-设备需要 root，目前适配 **PYB110（Hawi）**。写入前会核对镜像兼容性，未知或损坏输入会停止处理；单一版本的修补成功不能代表所有固件均兼容。
+设备需要 root，请使用没有 Baseband Guard 的内核，并尽量解锁设备 BL 使用。安装和模块操作按芯片平台识别，不限制设备型号：
+
+| 芯片平台 | SoC 标识 |
+| --- | --- |
+| [骁龙 8 Elite Gen 6](https://www.qualcomm.com/smartphones/products/8-series/snapdragon-8-elite-gen-6-mobile-platform) | `SM8950` |
+| [骁龙 8 Elite Extreme Gen 6](https://www.qualcomm.com/smartphones/products/8-series/snapdragon-8-elite-extreme-gen-6-mobile-platform) | `SM8975` |
+
+设备仍需具备兼容的 UefiSecApp、Android 加载器、已挂载的 `qmcs` 文件系统及 `persist/efisp` 布局。写入前继续核对这些条件和镜像兼容性；同一芯片平台不代表所有固件均兼容，未知或损坏输入会停止处理。
 
 通过 KernelSU、Magisk 或 APatch 安装 `magisk_module.zip`，按音量键完成选择：
 

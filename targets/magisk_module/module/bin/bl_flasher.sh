@@ -23,6 +23,21 @@ hawi_error() {
   return 1
 }
 hawi_current() { case "$(getprop ro.boot.slot_suffix)" in _a) echo _a ;; _b) echo _b ;; *) return 1 ;; esac }
+hawi_platform() (
+  soc=$(getprop ro.soc.model 2>/dev/null | tr '[:lower:]' '[:upper:]')
+  case "$soc" in
+  SM8950 | SM8950-*) echo SM8950 ;;
+  SM8975 | SM8975-*) echo SM8975 ;;
+  '')
+    case "$(getprop ro.board.platform 2>/dev/null | tr '[:lower:]' '[:upper:]')" in
+    SM8950) echo SM8950 ;;
+    SM8975 | HAWI) echo SM8975 ;;
+    *) exit 1 ;;
+    esac
+    ;;
+  *) exit 1 ;;
+  esac
+)
 hawi_is_installed() { [ -s "$HAWI_DEST/boot.efi" ] && { [ -s "$HAWI_MENU/EFI/Boot/bds.efi" ] || [ -s "$HAWI_MENU/EFI/Boot/BootMenu.efi" ]; }; }
 hawi_node() {
   case "$1" in qmcs | uefisecapp_a | uefisecapp_b) ;; *) return 1 ;; esac
@@ -53,12 +68,7 @@ hawi_menu_check_geometry() (
 )
 hawi_preflight() {
   [ "$(id -u)" = 0 ] || hawi_error 'Root required' || return 1
-  [ "$(getprop ro.product.model)" = PYB110 ] || hawi_error 'Unsupported device' || return 1
-  case "$(getprop ro.soc.model):$(getprop ro.board.platform)" in SM8975:* | *:hawi) ;; *)
-    hawi_error 'Unsupported platform'
-    return 1
-    ;;
-  esac
+  hawi_platform >/dev/null || hawi_error 'Unsupported platform' || return 1
   hawi_current >/dev/null || return 1
   grep -q " $HAWI_PERSIST " /proc/mounts || hawi_error 'persist is not mounted' || return 1
   hawi_menu_mounted || hawi_error 'qmcs must be mounted read-write' || return 1
@@ -444,6 +454,7 @@ exec_patch_by_args() {
   slot_override="$2"
 
   validate_patch_args "$arg_str" || return 1
+  hawi_platform >/dev/null || { write_log 'Unsupported platform'; return 1; }
   arg_vendor_boot=0
   arg_debug=0
   case ",$arg_str," in *,vendor_boot=1,*) arg_vendor_boot=1 ;; esac
@@ -694,6 +705,7 @@ run_flash() {
 }
 
 case "$1" in
+platform) hawi_platform ;;
 status) print_status ;;
 install) run_flash install ;;
 flash) run_flash "$2" ;;
