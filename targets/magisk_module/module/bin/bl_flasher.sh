@@ -148,13 +148,19 @@ hawi_write_entry() (
 )
 hawi_apply_files() {
   hawi_menu_mounted && hawi_menu_check_geometry || return 1
-  if [ -f "$HAWI_WORK/efisp/boot.efi" ] && [ -f "$HAWI_DEST/boot.efi" ] &&
-    [ "$(hawi_hash "$HAWI_WORK/efisp/boot.efi")" != "$(hawi_hash "$HAWI_DEST/boot.efi")" ]; then
-    hawi_put "$HAWI_DEST/boot.efi" "$HAWI_DEST/boot_backup.efi" || return 1
-  fi
   for hawi_file in BOOTENTRIES MENU.ID settings.fat boot.efi tools/ENTRIES tools/RebootTools.efi tools/BLTools.efi tools/ArbTools.efi; do
     [ -f "$HAWI_WORK/efisp/$hawi_file" ] || continue
-    hawi_put "$HAWI_WORK/efisp/$hawi_file" "$HAWI_DEST/$hawi_file" || return 1
+    if [ "$hawi_file" = boot.efi ] && [ -f "$HAWI_DEST/boot.efi" ]; then
+      mv -f "$HAWI_DEST/boot.efi" "$HAWI_DEST/boot_backup.efi" || return 1
+      if ! hawi_put "$HAWI_WORK/efisp/boot.efi" "$HAWI_DEST/boot.efi"; then
+        if ! mv -f "$HAWI_DEST/boot_backup.efi" "$HAWI_DEST/boot.efi"; then
+          hawi_error 'boot.efi restore failed; boot_backup.efi retained'
+        fi
+        return 1
+      fi
+    else
+      hawi_put "$HAWI_WORK/efisp/$hawi_file" "$HAWI_DEST/$hawi_file" || return 1
+    fi
   done
   hawi_put "$MODDIR/bds.efi" "$HAWI_MENU/EFI/Boot/bds.efi" || return 1
   sync
