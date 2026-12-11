@@ -61,7 +61,7 @@ Install `magisk_module.zip` through KernelSU, Magisk or APatch. Use the volume k
 
 Replacing an existing `boot.efi` saves its previous contents as `persist/efisp/boot_backup.efi`. Logs and temporary files use the module's own `tmp` directory.
 
-First-stage patching identifies supported ARM64 functions in stock `init` or an `init.real` preserved by a root wrapper, including the separate key verification path used by stock fstab entries. Reapply it to upgrade images patched by an older module. Other ramdisk entries and root files remain unchanged; unknown or ambiguous layouts are rejected. Debug mode saves `tmp/first_stage_a.img` or `tmp/first_stage_b.img` without writing a partition. Before a changed image is written, the full original is retained in the module's `backup/` directory; failed readback triggers restoration. Keep that backup before uninstalling or formatting Data. Uninstalling does not restore patched partitions.
+First-stage patching identifies supported ARM64 functions in stock `init` or an `init.real` preserved by a root wrapper, including the separate key verification path used by stock fstab entries. Reapply it to upgrade images patched by an older module. Other ramdisk entries and root files remain unchanged; unknown or ambiguous layouts are rejected. Debug mode saves `tmp/first_stage_a.img` or `tmp/first_stage_b.img` without writing a partition. The module uses the current operation's temporary input for failed-write recovery and removes it after success. It does not save or migrate image backups. Uninstalling does not restore patched partitions.
 
 ### 2. Using the Toolkits
 

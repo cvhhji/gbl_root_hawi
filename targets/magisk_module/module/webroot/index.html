@@ -1198,10 +1198,10 @@ const i18n = {
     lblPatchFirstStage: "修补 first-stage（init_boot）",
     lblPatchVendorBoot: "修补 vendor_boot 分区",
     warning: "刷写对象是 bootloader 相关分区，风险较高。开始前请确认镜像与机型严格匹配。",
-    imageMap: "另一槽处理清单",
-    partition: "处理项",
-    source: "输入",
-    target: "输出",
+    imageMap: "镜像映射",
+    partition: "分区名",
+    source: "源分区 (目标槽位)",
+    target: "目标分区",
     action: "操作",
     waiting: "等待读取模块状态",
     log: "实时日志",
@@ -1230,23 +1230,14 @@ const i18n = {
     statusError: "失败",
     toastLogBusy: "任务运行中，暂时不能清空日志",
     toastLogCleared: "日志已清空",
-    modalStep1Debug: "调试模式：仅生成处理清单中的文件，跳过 vendor_boot，不刷写分区。结果保存在模块 tmp 目录。",
+    modalStep1Debug: "调试模式：仅在模块 tmp 目录生成修补文件，跳过 vendor_boot，不写入分区。",
     modalStep1Normal: (slot) => `修补并写入目标槽位 ${slot} 的 uefisecapp`,
     modalStep2: "第二次确认: 这是高风险写入操作，错误操作可能导致目标槽位无法启动。确认后将立即开始。",
     withQmcs: "，从该槽 android_esp 更新 persist/efisp/boot.efi，并将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi）。",
     noQmcs: "，不更新 qmcs。",
     withPatch: (name) => `，同步对目标槽位执行 ${name} 修补`,
     confirmSlot: "请确认槽位无误。",
-    toolsFiles: "工具与菜单配置",
-    bundledTools: "模块内置工具与配置",
-    bundledBds: "模块内置 BDS",
-    updateFiles: "更新文件",
-    writeDirectory: "写入目录",
-    generateFile: "生成文件",
-    patchImage: "修补并写入",
-    writeRaw: "写入分区",
-    skipDebug: "调试模式跳过",
-    noActions: "未选择处理项",
+    patchImage: "修补",
     taskRunning:"任务运行中",
     waitOperate:"等待操作",
     copyPart:"修补并写入",
@@ -1290,10 +1281,10 @@ const i18n = {
     lblPatchFirstStage: "Patch first-stage (init_boot)",
     lblPatchVendorBoot: "Patch vendor_boot partition",
     warning: "Flashing bootloader partitions is high risk. Verify images match your device before starting.",
-    imageMap: "Other-slot operation list",
-    partition: "Item",
-    source: "Input",
-    target: "Output",
+    imageMap: "Image mapping",
+    partition: "Partition",
+    source: "Source (target slot)",
+    target: "Target partition",
     action: "Action",
     waiting: "Waiting for module status",
     log: "Live Log",
@@ -1322,23 +1313,14 @@ const i18n = {
     toastStartError: "Failed to start task",
     toastLogBusy: "Cannot clear log while task is running",
     toastLogCleared: "Log cleared",
-    modalStep1Debug: "Debug mode: generate the listed files and skip vendor_boot without writing partitions. Results are saved in the module tmp directory.",
+    modalStep1Debug: "Debug mode: generate patched files in the module tmp directory, skip vendor_boot and leave partitions unchanged.",
     modalStep1Normal: (slot) => `Patch and flash uefisecapp in target slot ${slot}`,
     modalStep2: "2nd Confirm: This is a high-risk write operation. Wrong action may brick the target slot. Flash will start immediately after confirm.",
     withQmcs: ", generate persist/efisp/boot.efi from that slot’s android_esp, and write BDS to the qmcs directory (qmcs/EFI/Boot/bds.efi).",
     noQmcs: ", qmcs not updated.",
     withPatch: (name) => `, apply ${name} patch to target slot`,
     confirmSlot: "Please confirm slot is correct.",
-    toolsFiles: "Tools and menu configuration",
-    bundledTools: "Bundled tools and configuration",
-    bundledBds: "Bundled BDS",
-    updateFiles: "Update files",
-    writeDirectory: "Write to directory",
-    generateFile: "Generate file",
-    patchImage: "Patch and write",
-    writeRaw: "Write partition",
-    skipDebug: "Skipped in debug mode",
-    noActions: "No operations selected",
+    patchImage: "Patch",
     taskRunning:"Task Running",
     waitOperate:"Waiting",
     copyPart:"Patch and flash",
@@ -1503,23 +1485,10 @@ function renderTable(currentSlot, targetSlot) {
     elements.imageTableBody.innerHTML = `<tr><td colspan="4" class="empty-row">${t.waiting}</td></tr>`;
     return;
   }
-  const debug = elements.debugModeCheckbox.checked;
-  const rows = [];
-  const node = name => `/dev/block/by-name/${name}${targetSlot}`;
-  const resultRoot = debug ? `${state.moduleDir}/tmp/efisp` : "/mnt/vendor/persist/efisp";
-  rows.push(["UefiSecApp", node("uefisecapp"), debug ? `${state.moduleDir}/tmp/uefisecapp.img` : node("uefisecapp"), debug ? t.generateFile : t.patchImage]);
-  if (elements.updateQmcsCheckbox.checked) {
-    rows.push(["boot.efi", node("android_esp"), `${resultRoot}/boot.efi`, t.generateFile]);
-    rows.push([t.toolsFiles, t.bundledTools, `${resultRoot}/`, t.updateFiles]);
-    if (!debug) rows.push(["BDS", t.bundledBds, "/mnt/vendor/qmcs/EFI/Boot/bds.efi", t.writeDirectory]);
-  }
-  for (const [name, selected] of [["init_boot", elements.patchFirstStageCheckbox.checked], ["vendor_boot", elements.patchVendorBootCheckbox.checked]]) {
-    if (!selected) continue;
-    const destination = debug ? (name === "init_boot" ? `${state.moduleDir}/tmp/first_stage${targetSlot}.img` : t.skipDebug) : node(name);
-    rows.push([name, node(name), destination, debug ? (name === "vendor_boot" ? t.skipDebug : t.generateFile) : t.patchImage]);
-  }
-  elements.imageCount.textContent = String(rows.length);
-  elements.imageTableBody.innerHTML = rows.length ? rows.map(row => `<tr>${row.map(value => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="4" class="empty-row">${t.noActions}</td></tr>`;
+  const src = `/dev/block/by-name/uefisecapp${targetSlot}`;
+  const dst = `/dev/block/by-name/uefisecapp${targetSlot}`;
+  elements.imageCount.textContent = "1";
+  elements.imageTableBody.innerHTML = `<tr><td>UefiSecApp</td><td class="caption">${escapeHtml(src)}</td><td>${escapeHtml(dst)}</td><td><span class="status-pill ok">${t.patchImage}</span></td></tr>`;
 }
 
 function localizedTaskMessage(status) {
@@ -2048,16 +2017,16 @@ init();
 
     <section class="panel map-panel">
       <div class="panel-heading">
-        <h2 id="lblImageMap">另一槽处理清单</h2>
+        <h2 id="lblImageMap">镜像映射</h2>
         <span class="caption" id="updatedAt">尚未检测</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th id="tblPartition">处理项</th>
-              <th id="tblSource">输入</th>
-              <th id="tblTarget">输出</th>
+              <th id="tblPartition">分区名</th>
+              <th id="tblSource">源分区 (目标槽位)</th>
+              <th id="tblTarget">目标分区</th>
               <th id="tblAction">操作</th>
             </tr>
           </thead>

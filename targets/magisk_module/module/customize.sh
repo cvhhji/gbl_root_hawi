@@ -138,12 +138,6 @@ ui_print "$T_REQUIREMENTS"
 ui_print "$T_SOC"
 ui_print "$T_MENU"
 ui_print ""
-previous_module="/data/adb/modules/$KSU_MODULE"
-if [ "$previous_module" != "$MODPATH" ] && [ -d "$previous_module/backup" ]; then
-  [ ! -L "$previous_module/backup" ] && [ -z "$(find "$previous_module/backup" -type l)" ] || abort "Invalid backup directory"
-  cp -af "$previous_module/backup" "$MODPATH/" || abort "Cannot preserve first-stage backups"
-  set_perm_recursive "$MODPATH/backup" 0 0 0700 0600
-fi
 
 ui_print ""
 ui_print "$T_FIRST_STAGE_ASK"
