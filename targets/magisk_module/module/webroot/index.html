@@ -1188,7 +1188,7 @@ const i18n = {
     confirmPatchPart: "确认修补分区",
     modalBdsStep1: "将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi），将工具更新到 persist/efisp/tools，保留已有 boot.efi 和设置。",
     modalBdsStep2: "确认后开始更新。",
-    modalPatchStep1: (slot, qmcs, patches, debug) => `当前槽位 ${slot}：${qmcs ? `修补本槽 uefisecapp${slot}，从 android_esp${slot} 生成 boot.efi 放入 persist/efisp，并将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi）${patches ? "，同时修补 " + patches : ""}` : "修补 " + (patches || "未选择分区")}。${debug ? "调试模式只生成文件，不写入分区。" : ""}`,
+    modalPatchStep1: (slot, qmcs, patches, debug) => `当前槽位 ${slotLabel(slot)}：${qmcs ? `修补本槽 uefisecapp${slot}，从 android_esp${slot} 生成 boot.efi 放入 persist/efisp，并将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi）${patches ? "，同时修补 " + patches : ""}` : "修补 " + (patches || "未选择分区")}。${debug ? "调试模式只生成文件，不写入分区。" : ""}`,
     modalPatchStep2: "第二次确认：修补分区属于高风险操作，错误会导致系统无法启动，确认后立即执行。",
     toastStartBdsTools: "BDS/Tools 更新任务已启动",
     toastBdsToolsDone: "BDS 已写入 qmcs 目录，工具已更新",
@@ -1271,7 +1271,7 @@ const i18n = {
     confirmPatchPart: "Confirm Partition Patch",
     modalBdsStep1: "Write BDS to the qmcs directory (qmcs/EFI/Boot/bds.efi) and update tools in persist/efisp/tools. Keep boot.efi and existing settings.",
     modalBdsStep2: "The update starts after confirmation.",
-    modalPatchStep1: (slot, qmcs, patches, debug) => `Current slot ${slot}: ${qmcs ? `patch this slot’s uefisecapp${slot}, generate boot.efi from android_esp${slot} in persist/efisp, and write BDS to the qmcs directory (qmcs/EFI/Boot/bds.efi)${patches ? ", also patch " + patches : ""}` : "patch " + (patches || "no partition selected")}. ${debug ? "Debug mode generates files without writing partitions." : ""}`,
+    modalPatchStep1: (slot, qmcs, patches, debug) => `Current slot ${slotLabel(slot)}: ${qmcs ? `patch this slot’s uefisecapp${slot}, generate boot.efi from android_esp${slot} in persist/efisp, and write BDS to the qmcs directory (qmcs/EFI/Boot/bds.efi)${patches ? ", also patch " + patches : ""}` : "patch " + (patches || "no partition selected")}. ${debug ? "Debug mode generates files without writing partitions." : ""}`,
     modalPatchStep2: "2nd Confirm: Partition patching is high-risk, bad patch may cause boot failure. Start immediately after confirm.",
     toastStartBdsTools: "BDS/Tools update started",
     toastBdsToolsDone: "BDS written to the qmcs directory; tools updated",
@@ -1478,6 +1478,10 @@ function escapeHtml(str) {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+function slotLabel(slot) {
+  return slot === "_a" ? "A" : slot === "_b" ? "B" : slot;
+}
+
 function renderTable(currentSlot, targetSlot) {
   const t = i18n[state.lang];
   if (currentSlot === "-" || targetSlot === "-") {
@@ -1498,7 +1502,7 @@ function localizedTaskMessage(status) {
   let suffix = "";
   if (slotMatch) {
     const current = /当前槽位|current slot/i.test(slotMatch[1]);
-    suffix = ` (${current ? t.currentSlot : t.targetSlot}: ${slotMatch[2]})`;
+    suffix = ` (${current ? t.currentSlot : t.targetSlot}: ${slotLabel(slotMatch[2])})`;
   }
   if (status.STATE === "idle") {
     return /日志已清空|log cleared/i.test(message) ? t.toastLogCleared : t.waitOperate;
@@ -1544,8 +1548,8 @@ function renderStatus(status) {
     warning: t.statusWarning,
     error: t.statusError
   };
-  elements.currentSlot.textContent = cur;
-  elements.targetSlot.textContent = tar;
+  elements.currentSlot.textContent = slotLabel(cur);
+  elements.targetSlot.textContent = slotLabel(tar);
   elements.taskMessage.textContent = msg;
   elements.updatedAt.textContent = status.UPDATED_AT || "-";
   elements.stateChip.textContent = statusLabels[visibleState] || `${state.lang === "zh" ? "状态" : "Status"}: ${visibleState}`;
@@ -1553,7 +1557,7 @@ function renderStatus(status) {
   if (st === "success") elements.stateChip.classList.add("chip-success");
   else if (st === "error") elements.stateChip.classList.add("chip-danger");
   else if (st === "warning" || run) elements.stateChip.classList.add("chip-warn");
-  elements.slotChip.textContent = (cur !== "-" && tar !== "-") ? `${state.lang === "zh" ? "当前" : "Current"} ${cur} → ${state.lang === "zh" ? "目标" : "Target"} ${tar}` : t.slotUnknown;
+  elements.slotChip.textContent = (cur !== "-" && tar !== "-") ? `${state.lang === "zh" ? "当前" : "Current"} ${slotLabel(cur)} → ${state.lang === "zh" ? "目标" : "Target"} ${slotLabel(tar)}` : t.slotUnknown;
   const canOperate = !state.compatibilityError && hasValidStatus(status);
   elements.flashButton.textContent = t.flash;
   elements.flashButton.disabled = run || !canOperate || status.INSTALLED !== "1";
@@ -1566,7 +1570,7 @@ function taskSlotSuffix() {
   if (!state.activeTaskSlot || !state.activeTaskScope) return "";
   const t = i18n[state.lang];
   const label = state.activeTaskScope === "current" ? t.currentSlot : t.targetSlot;
-  return ` (${label}: ${state.activeTaskSlot})`;
+  return ` (${label}: ${slotLabel(state.activeTaskSlot)})`;
 }
 
 function notifyTaskFinished(stateStr) {
@@ -1703,7 +1707,7 @@ function openConfirmModal(action) {
     if (dbg) {
       msg = t.modalStep1Debug;
     } else {
-      msg = t.modalStep1Normal(tar);
+      msg = t.modalStep1Normal(slotLabel(tar));
       msg += qmcs ? t.withQmcs : t.noQmcs;
       if (patchName) msg += t.withPatch(patchName);
       msg += t.confirmSlot;
@@ -1793,7 +1797,7 @@ function startFlash() {
   const patchArgs = getPatchArgString();
   const fullMode = patchArgs ? `${baseMode},${patchArgs}` : baseMode;
   const targetSlot = state.status?.TARGET_SLOT || "?";
-  const startMessage = `${dbg ? t.toastStartDebug : t.toastStartFlash} (${t.targetSlot}: ${targetSlot})`;
+  const startMessage = `${dbg ? t.toastStartDebug : t.toastStartFlash} (${t.targetSlot}: ${slotLabel(targetSlot)})`;
 
   return startTask("start", fullMode, startMessage, "target", targetSlot);
 }
@@ -1801,7 +1805,7 @@ function startFlash() {
 function startPatchPart() {
   const t = i18n[state.lang];
   const currentSlot = state.status?.CURRENT_SLOT || "?";
-  const startMessage = `${t.toastStartPatch} (${t.currentSlot}: ${currentSlot})`;
+  const startMessage = `${t.toastStartPatch} (${t.currentSlot}: ${slotLabel(currentSlot)})`;
   return startTask("start-patch", getCurrentPatchArgString(), startMessage, "current", currentSlot);
 }
 
