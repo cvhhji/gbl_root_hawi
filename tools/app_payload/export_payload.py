@@ -63,7 +63,6 @@ def export(args):
         entries['bin/hawi_image'] = helper.read_bytes()
     elif not {'bin/hawi_image', 'bin/hawi_ta'}.issubset(entries):
         raise ValueError('Hawi components are incomplete')
-    entries['secure_fastboot.efi'] = args.wrapper.read_bytes()
     entries['PLATFORM'] = (args.platform + '\n').encode()
     metadata = {'schema': 1, 'platform': args.platform, 'revision': revision,
                 'module_sha256': digest(args.module.read_bytes()),
@@ -82,6 +81,6 @@ def export(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--platform', choices=('canoe', 'hawi'), required=True)
-    for key in ('source', 'module', 'wrapper', 'output'):
+    for key in ('source', 'module', 'output'):
         parser.add_argument('--' + key, type=Path, required=True)
     export(parser.parse_args())

@@ -275,57 +275,6 @@ SfbOpenDirectory (IN EFI_HANDLE          Volume,
 
 STATIC
 BOOLEAN
-SfbDriverActionMenu (IN EFI_HANDLE   Volume,
-                     IN CONST CHAR16 *FullPath)
-{
-  STATIC CONST CHAR16  *Actions[] = {
-    L"Load",
-    L"Back"
-  };
-
-  UINTN  Cursor = 0;
-
-  while (TRUE) {
-    UINTN       Index;
-    SFB_KEY     Key;
-    EFI_STATUS  Status;
-
-    SfbBeginScreen (L"EFI Driver", FullPath);
-
-    for (Index = 0; Index < ARRAY_SIZE (Actions); Index++) {
-      SfbDrawRow ((BOOLEAN)(Index == Cursor), L" ", Actions[Index]);
-    }
-
-    SfbEndScreen (L"Vol Up/Down: move   Power: select");
-
-    Key = SfbWaitForKey (0);
-    if (Key == SfbKeyUp || Key == SfbKeyDown) {
-      SfbMoveCursor (&Cursor, ARRAY_SIZE (Actions), Key);
-      continue;
-    }
-
-    if (Cursor == 0) {
-
-      Status = SfbLoadDriver (Volume, FullPath);
-      if (!EFI_ERROR (Status)) {
-        SfbConnectAll ();
-      }
-      SfbReportStatus (EFI_ERROR (Status) ? L"Driver load failed"
-                                          : L"Driver loaded", Status);
-      continue;
-    }
-
-    return FALSE;
-  }
-}
-
-
-
-
-
-
-STATIC
-BOOLEAN
 SfbEfiActionMenu (IN EFI_HANDLE   Volume,
                   IN CONST CHAR16 *FullPath,
                   IN CONST CHAR16 *Name)
@@ -348,7 +297,8 @@ SfbEfiActionMenu (IN EFI_HANDLE   Volume,
     Root->Close (Root);
   }
   if (IsDriver) {
-    return SfbDriverActionMenu (Volume, FullPath);
+    SfbReportStatus (L"EFI drivers are not supported", EFI_UNSUPPORTED);
+    return FALSE;
   }
 
   Status = SfbMakeFileEntry (Volume, FullPath, Name, &Entry);

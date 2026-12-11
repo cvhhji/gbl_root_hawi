@@ -196,8 +196,7 @@ SfbLaunchEntry (IN CONST SFB_BOOT_ENTRY *Entry,
 
 
 
-EFI_STATUS
-SfbLoadDriver (IN EFI_HANDLE Volume, IN CONST CHAR16 *Path);
+
 
 
 

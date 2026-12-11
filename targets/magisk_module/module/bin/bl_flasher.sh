@@ -208,16 +208,6 @@ hawi_run() (
     hawi_error 'Update qmcs before writing the renamed entry'
     exit 1
   fi
-  ota_marker="$HAWI_DEST/.ota-hawi$hawi_target"
-  if [ "$hawi_action" = ota ]; then
-    ota_source="$HAWI_BY_NAME/android_esp$hawi_target"
-    [ -b "$ota_source" ] || ota_source="$HAWI_BY_NAME/abl$hawi_target"
-    ota_digest=$(hawi_hash "$ota_source") || exit 1
-    if [ -f "$ota_marker" ] && [ "$(cat "$ota_marker")" = "$ota_digest" ]; then
-      hawi_error 'This OTA was already processed'
-      exit 1
-    fi
-  fi
   umask 077
   mkdir -p "$MODDIR/tmp" || exit 1
   HAWI_WORK=$(mktemp -d "$MODDIR/tmp/work.XXXXXX") || exit 1
@@ -241,10 +231,9 @@ hawi_run() (
   if [ "$hawi_update_files" = 1 ]; then hawi_apply_files || exit 1; fi
   if [ "$hawi_action" != menu ]; then hawi_write_entry "$hawi_target" || exit 1; fi
   if [ "$hawi_update_files" = 1 ]; then hawi_sync_menu_name || exit 1; fi
-  if [ "$hawi_action" = ota ]; then
-    printf '%s\n' "$ota_digest" >"$HAWI_WORK/ota-marker" || exit 1
-    hawi_put "$HAWI_WORK/ota-marker" "$ota_marker" || exit 1
-  fi
+  rm -f "$HAWI_DEST/.ota-hawi_a" "$HAWI_DEST/.ota-hawi_b" \
+    "$HAWI_DEST/secure_fastboot.efi" "$HAWI_DEST/DRIVER.LIST" "$HAWI_DEST/MemPatchDrv.efi" \
+    "$HAWI_MENU/EFI/Boot/DRIVER.LIST" "$HAWI_MENU/EFI/Boot/MemPatchDrv.efi" || exit 1
   printf 'Boot files verified; target=%s\n' "$hawi_target"
 )
 

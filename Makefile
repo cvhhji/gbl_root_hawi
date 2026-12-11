@@ -29,6 +29,3 @@ target_toolkit_android:
 
 target_android_app_payload:
 	$(MAKE) -C tools/app_payload export
-
-tools_fastboot_auth:
-	$(MAKE) -C tools/fastboot_auth

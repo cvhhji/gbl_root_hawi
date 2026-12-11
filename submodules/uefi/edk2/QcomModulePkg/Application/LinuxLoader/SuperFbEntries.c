@@ -661,42 +661,6 @@ SfbLoadSecurityPolicy (VOID)
 }
 
 EFI_STATUS
-SfbLoadDriver (IN EFI_HANDLE Volume, IN CONST CHAR16 *Path)
-{
-  EFI_STATUS                Status;
-  EFI_DEVICE_PATH_PROTOCOL  *DevicePath;
-  EFI_HANDLE                ImageHandle = NULL;
-
-  if (Volume == NULL || Path == NULL || Path[0] == L'\0') {
-    return EFI_INVALID_PARAMETER;
-  }
-
-  DevicePath = FileDevicePath (Volume, Path);
-  if (DevicePath == NULL) {
-    return EFI_OUT_OF_RESOURCES;
-  }
-
-
-  SfbLoadSecurityPolicy ();
-  Status = gBS->LoadImage (FALSE, gImageHandle, DevicePath, NULL, 0,
-                           &ImageHandle);
-  FreePool (DevicePath);
-
-  if (EFI_ERROR (Status)) {
-    DEBUG ((EFI_D_ERROR, "SFB: driver LoadImage '%s' failed: %r\n",
-            Path, Status));
-    return Status;
-  }
-
-
-
-  Status = gBS->StartImage (ImageHandle, NULL, NULL);
-  DEBUG ((EFI_D_INFO, "SFB: driver '%s' start: %r\n", Path, Status));
-
-  return Status;
-}
-
-EFI_STATUS
 SfbLaunchEntry (IN CONST SFB_BOOT_ENTRY *Entry,
                 IN BOOLEAN              ClearScreen,
                 OUT BOOLEAN             *NotPeImage OPTIONAL)
@@ -717,6 +681,17 @@ SfbLaunchEntry (IN CONST SFB_BOOT_ENTRY *Entry,
 
 
 
+
+  {
+    EFI_FILE_PROTOCOL *Root = NULL;
+    BOOLEAN IsDriver = FALSE;
+    EFI_STATUS Status = SfbOpenVolumeRoot (Entry->Volume, &Root);
+    if (EFI_ERROR (Status)) return Status;
+    if (Root == NULL) return EFI_NOT_FOUND;
+    IsDriver = SfbIsEfiDriverFile (Root, Entry->Spec.Path);
+    Root->Close (Root);
+    if (IsDriver) return EFI_UNSUPPORTED;
+  }
 
   SfbShowBootingScreen (Entry->Spec.Name, Entry->Spec.Path, ClearScreen);
 
