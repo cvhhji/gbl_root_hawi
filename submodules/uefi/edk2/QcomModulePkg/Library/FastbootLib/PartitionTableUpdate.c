@@ -542,22 +542,64 @@ Exit:
   return Status;
 }
 
-STATIC EFI_STATUS
-EnumerateGenericPartitions (VOID)
+STATIC INT32
+PartitionHandleLun (IN EFI_HANDLE Handle)
+{
+  EFI_DEVICE_PATH_PROTOCOL *Path = NULL;
+  VENDOR_DEVICE_PATH *Root;
+  EFI_STATUS Status;
+  UINTN Index;
+  EFI_GUID LunGuids[] = {
+      gEfiUfsLU0Guid, gEfiUfsLU1Guid, gEfiUfsLU2Guid, gEfiUfsLU3Guid,
+      gEfiUfsLU4Guid, gEfiUfsLU5Guid, gEfiUfsLU6Guid, gEfiUfsLU7Guid,
+  };
+
+  Status = gBS->HandleProtocol (Handle, &gEfiDevicePathProtocolGuid,
+                                (VOID **)&Path);
+  if (EFI_ERROR (Status) || Path == NULL ||
+      Path->Type != HARDWARE_DEVICE_PATH || Path->SubType != HW_VENDOR_DP ||
+      DevicePathNodeLength (Path) != sizeof (VENDOR_DEVICE_PATH)) {
+    return NO_LUN;
+  }
+  Root = (VENDOR_DEVICE_PATH *)Path;
+  for (Index = 0; Index < ARRAY_SIZE (LunGuids); Index++) {
+    if (CompareMem (&Root->Guid, &LunGuids[Index], sizeof (EFI_GUID)) == 0) {
+      return (INT32)Index;
+    }
+  }
+  return NO_LUN;
+}
+
+EFI_STATUS
+EnumeratePartitions (VOID)
 {
   EFI_HANDLE *Handles = NULL;
+  HandleInfo *Selected = NULL;
+  INT32 Luns[MAX_NUM_PARTITIONS];
   UINTN Count = 0;
+  UINTN SelectedCount = 0;
   UINTN Index;
+  UINTN Lun;
+  UINTN At;
   EFI_BLOCK_IO_PROTOCOL *Block;
   EFI_PARTITION_ENTRY Entry;
   EFI_STATUS Status;
+  BOOLEAN HasUnknownLun = FALSE;
 
-  ZeroMem (Ptable, sizeof (Ptable));
   MaxLuns = 0;
+  PartitionCount = 0;
+  GenericEnumeration = FALSE;
+  ZeroMem (Ptable, sizeof (Ptable));
+
   Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid,
                                     NULL, &Count, &Handles);
   if (EFI_ERROR (Status)) {
     return Status;
+  }
+  Selected = AllocateZeroPool (MAX_NUM_PARTITIONS * sizeof (*Selected));
+  if (Selected == NULL) {
+    FreePool (Handles);
+    return EFI_OUT_OF_RESOURCES;
   }
   for (Index = 0; Index < Count; Index++) {
     Block = NULL;
@@ -569,144 +611,39 @@ EnumerateGenericPartitions (VOID)
         EFI_ERROR (ReadPartitionRecord (Handles[Index], &Entry))) {
       continue;
     }
-    if (Ptable[0].MaxHandles >= MAX_NUM_PARTITIONS) {
-      FreePool (Handles);
-      ZeroMem (Ptable, sizeof (Ptable));
-      return EFI_OUT_OF_RESOURCES;
+    if (SelectedCount >= MAX_NUM_PARTITIONS) {
+      Status = EFI_OUT_OF_RESOURCES;
+      goto Exit;
     }
-    Ptable[0].HandleInfoList[Ptable[0].MaxHandles].Handle = Handles[Index];
-    Ptable[0].HandleInfoList[Ptable[0].MaxHandles].BlkIo = Block;
-    Ptable[0].MaxHandles++;
+    Selected[SelectedCount].Handle = Handles[Index];
+    Selected[SelectedCount].BlkIo = Block;
+    Luns[SelectedCount] = PartitionHandleLun (Handles[Index]);
+    if (Luns[SelectedCount] == NO_LUN) {
+      HasUnknownLun = TRUE;
+    }
+    SelectedCount++;
   }
+  if (SelectedCount == 0) {
+    Status = EFI_NOT_FOUND;
+    goto Exit;
+  }
+  GenericEnumeration = HasUnknownLun;
+  for (Index = 0; Index < SelectedCount; Index++) {
+    Lun = HasUnknownLun ? 0 : (UINTN)Luns[Index];
+    At = Ptable[Lun].MaxHandles++;
+    CopyMem (&Ptable[Lun].HandleInfoList[At], &Selected[Index], sizeof (*Selected));
+    if (Lun >= MaxLuns) {
+      MaxLuns = (UINT32)Lun + 1;
+    }
+  }
+  Status = EFI_SUCCESS;
+  DEBUG ((EFI_D_INFO, "Partitions: one scan, %u named partitions, generic=%u\n",
+          (UINT32)SelectedCount, GenericEnumeration));
+
+Exit:
+  FreePool (Selected);
   FreePool (Handles);
-  if (Ptable[0].MaxHandles == 0) {
-    return EFI_NOT_FOUND;
-  }
-  MaxLuns = 1;
-  GenericEnumeration = TRUE;
-  return EFI_SUCCESS;
-}
-
-STATIC EFI_STATUS
-ValidateEnumeratedPartitions (VOID)
-{
-  UINT32 i;
-  UINT32 j;
-  EFI_PARTITION_ENTRY Entry;
-
-  for (i = 0; i < MaxLuns; i++) {
-    for (j = 0; j < Ptable[i].MaxHandles; j++) {
-      if (!EFI_ERROR (ReadPartitionRecord (
-                        Ptable[i].HandleInfoList[j].Handle, &Entry))) {
-        return EFI_SUCCESS;
-      }
-    }
-  }
-  return EnumerateGenericPartitions ();
-}
-
-EFI_STATUS
-EnumeratePartitions (VOID)
-{
-  EFI_STATUS Status;
-  PartiSelectFilter HandleFilter;
-  UINT32 Attribs = 0;
-  UINT32 i;
-
-  EFI_GUID LunGuids[] = {
-      gEfiUfsLU0Guid, gEfiUfsLU1Guid, gEfiUfsLU2Guid, gEfiUfsLU3Guid,
-      gEfiUfsLU4Guid, gEfiUfsLU5Guid, gEfiUfsLU6Guid, gEfiUfsLU7Guid,
-  };
-
-  MaxLuns = 0;
-  PartitionCount = 0;
-  GenericEnumeration = FALSE;
-  gBS->SetMem ((VOID *)Ptable, (sizeof (struct StoragePartInfo) * MAX_LUNS), 0);
-
-
-  Attribs |= BLK_IO_SEL_MATCH_ROOT_DEVICE;
-
-  Ptable[0].MaxHandles = ARRAY_SIZE (Ptable[0].HandleInfoList);
-  HandleFilter.PartitionType = NULL;
-  HandleFilter.VolumeName = NULL;
-#ifdef AUTO_VIRT_ABL
-  HandleFilter.RootDeviceType = &gVirtioMmioTransportGuid;
-#else
-  HandleFilter.RootDeviceType = &gEfiNandUserPartitionGuid;
-#endif
-
-  Status =
-      GetBlkIOHandles (Attribs, &HandleFilter, &Ptable[0].HandleInfoList[0],
-                       &Ptable[0].MaxHandles);
-
-
-
-
-  if (Status == EFI_SUCCESS &&
-      Ptable[0].MaxHandles > 0) {
-    MaxLuns = 1;
-    return ValidateEnumeratedPartitions ();
-  }
-
-  Ptable[0].MaxHandles = ARRAY_SIZE (Ptable[0].HandleInfoList);
-  HandleFilter.PartitionType = NULL;
-  HandleFilter.VolumeName = NULL;
-  HandleFilter.RootDeviceType = &gEfiEmmcUserPartitionGuid;
-
-  Status =
-      GetBlkIOHandles (Attribs, &HandleFilter, &Ptable[0].HandleInfoList[0],
-                       &Ptable[0].MaxHandles);
-  if (Status == EFI_SUCCESS &&
-      Ptable[0].MaxHandles > 0) {
-    MaxLuns = 1;
-    return ValidateEnumeratedPartitions ();
-  }
-
-  Ptable[0].MaxHandles = ARRAY_SIZE (Ptable[0].HandleInfoList);
-  HandleFilter.PartitionType = NULL;
-  HandleFilter.VolumeName = NULL;
-  HandleFilter.RootDeviceType = &gEfiNvme0Guid;
-
-  Status =
-      GetBlkIOHandles (Attribs, &HandleFilter, &Ptable[0].HandleInfoList[0],
-                       &Ptable[0].MaxHandles);
-  if (Status == EFI_SUCCESS &&
-      Ptable[0].MaxHandles > 0) {
-    MaxLuns = 1;
-    return ValidateEnumeratedPartitions ();
-  }
-
-  else if (EFI_ERROR (Status) || Ptable[0].MaxHandles == 0) {
-
-
-
-
-    for (i = 0; i < MAX_LUNS; i++) {
-      Ptable[i].MaxHandles = ARRAY_SIZE (Ptable[i].HandleInfoList);
-      HandleFilter.PartitionType = NULL;
-      HandleFilter.VolumeName = NULL;
-      HandleFilter.RootDeviceType = &LunGuids[i];
-
-      Status =
-          GetBlkIOHandles (Attribs, &HandleFilter, &Ptable[i].HandleInfoList[0],
-                           &Ptable[i].MaxHandles);
-
-
-
-      if (EFI_ERROR (Status)) {
-        DEBUG ((EFI_D_ERROR,
-                "Error getting block IO handle for %d lun, Lun may be unused\n",
-                i));
-        continue;
-      }
-    }
-    MaxLuns = i;
-  } else {
-    DEBUG ((EFI_D_ERROR, "Error populating block IO handles\n"));
-    return EnumerateGenericPartitions ();
-  }
-
-  return ValidateEnumeratedPartitions ();
+  return Status;
 }
 
 STATIC UINT32
