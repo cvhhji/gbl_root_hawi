@@ -72,14 +72,20 @@
 	LinuxLoader.c
 	SuperFbMenu.h
 	SuperFbFat.c
-  HawiStore.c
+	SuperFbEntryList.h
+	SuperFbEntryList.c
 	SuperFbEntries.c
 	SuperFbMenu.c
+	HawiStore.c
 	SuperFbText.c
 	SuperFbFont.h
 	SuperFbBrowser.c
-	SuperFbImageDisk.h
-	SuperFbImageDisk.c
+	SuperFbAdvanced.h
+	SuperFbAdvanced.c
+	SuperFbSynthDisk.h
+	SuperFbSynthDisk.c
+	SuperFbUsbMsd.h
+	SuperFbUsbMsd.c
 
 [Packages]
   AndroidToolsPkg/AndroidToolsPkg.dec
@@ -89,7 +95,7 @@
 	ArmPlatformPkg/ArmPlatformPkg.dec
 	MdeModulePkg/MdeModulePkg.dec
 	QcomModulePkg/QcomModulePkg.dec
-	FatPkg/FatPkg.dec
+	CryptoPkg/CryptoPkg.dec
 	Ext4Pkg/Ext4Pkg.dec
 
 [LibraryClasses]
@@ -108,10 +114,21 @@
 	PrintLib
 	MemoryAllocationLib
 	UefiRuntimeServicesTableLib
+
+
 	UnicodeCollationEngLib
-	DiskIoDxeLib
 	FatDxeLib
+	DiskIoDxeLib
+
+
 	Ext4DxeLib
+
+	SfbConfigStoreLib
+
+	SfbSecurityLib
+
+
+	SfbMemFixupLib
 
 [LibraryClasses.AARCH64]
 
@@ -143,6 +160,7 @@
 	gEfiUfsLU7Guid
         gEfiNvme0Guid
 	gEfiFileSystemVolumeLabelInfoIdGuid
+
 	gEfiPartTypeSystemPartGuid
 
 [Protocols]
@@ -158,6 +176,7 @@
 	gEfiDiskIoProtocolGuid
 	gEfiPartitionInfoProtocolGuid
 	gEfiUsbIoProtocolGuid
+
 	gEfiUsb2HcProtocolGuid
 	gEfiPciIoProtocolGuid
 	gEfiPlatformInfoProtocolGuid
@@ -168,8 +187,11 @@
 	gEfiPartitionRecordGuid
 	gEfiResetReasonProtocolGuid
 	gQcomRngProtocolGuid
+
+
 	gEfiSecurityArchProtocolGuid
 	gEfiSecurity2ArchProtocolGuid
+
 
 [FixedPcd]
         gQcomTokenSpaceGuid.EnableMdtpSupport

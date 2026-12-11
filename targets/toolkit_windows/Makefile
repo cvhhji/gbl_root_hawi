@@ -14,6 +14,7 @@ build:
 	cp ../../submodules/hawi_image/build/hawi_image.exe build/toolkit/bin/hawi_image.exe
 	cp ../../submodules/patcher/build/patch_abl.exe build/toolkit/bin/patch_abl.exe
 	cp ../../submodules/ablfvextractor/build/extractfv.exe build/toolkit/bin/extractfv.exe
+	printf '%s\n' hawi-menu-v1 > build/toolkit/efisp/MENU.ID
 	python3 ../../tools/strip_comments.py build/toolkit
 	cd build/toolkit && zip -r ../toolkit_windows.zip .
 

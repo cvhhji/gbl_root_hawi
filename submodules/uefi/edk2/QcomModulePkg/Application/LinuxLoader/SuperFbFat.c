@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "SuperFbMenu.h"
-#include "SuperFbImageDisk.h"
+#include <Library/SfbConfigStore.h>
+#include <Library/PartitionTableUpdate.h>
 
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
@@ -412,250 +413,6 @@ SfbOpenVolumeRoot (IN EFI_HANDLE Volume, OUT EFI_FILE_PROTOCOL **Root)
   return Fs->OpenVolume (Fs, Root);
 }
 
-#define SFB_FAT_BLOB_MAX_MOUNTS  4
-
-STATIC CONST EFI_GUID mSfbFatBlobPathGuid = {
-  0xf1086281, 0xc184, 0x47f7, { 0xbb, 0xae, 0x30, 0x61, 0x1f, 0x90, 0xe2, 0xa4 }
-};
-
-typedef struct {
-  EFI_HANDLE                Source;
-  EFI_HANDLE                Disk;
-  EFI_DEVICE_PATH_PROTOCOL  *Path;
-  EXT4_IMAGE_MAP            *Map;
-  SFB_IMAGE_DISK            ImageDisk;
-} SFB_FAT_BLOB_MOUNT;
-
-STATIC SFB_FAT_BLOB_MOUNT  mSfbFatBlobMounts[SFB_FAT_BLOB_MAX_MOUNTS];
-STATIC UINTN               mSfbFatBlobMountCount = 0;
-
-STATIC
-EFI_STATUS
-SfbFatBlobUnpublish (IN OUT SFB_FAT_BLOB_MOUNT *Mount)
-{
-  EFI_STATUS  Status;
-
-  if (Mount->Disk == NULL) {
-    return EFI_SUCCESS;
-  }
-  Status = gBS->DisconnectController (Mount->Disk, NULL, NULL);
-  if (EFI_ERROR (Status) && Status != EFI_NOT_FOUND) {
-    return Status;
-  }
-  if (Mount->ImageDisk.Active && Mount->ImageDisk.Block.FlushBlocks != NULL) {
-    Status = Mount->ImageDisk.Block.FlushBlocks (&Mount->ImageDisk.Block);
-    if (EFI_ERROR (Status)) {
-      return Status;
-    }
-  }
-  Status = gBS->UninstallMultipleProtocolInterfaces (
-             Mount->Disk,
-             &gEfiBlockIoProtocolGuid, &Mount->ImageDisk.Block,
-             &gEfiDevicePathProtocolGuid, Mount->Path,
-             NULL);
-  if (EFI_ERROR (Status)) {
-    return Status;
-  }
-  Mount->Disk = NULL;
-  return EFI_SUCCESS;
-}
-
-STATIC
-EFI_STATUS
-SfbFatBlobUnmount (IN OUT SFB_FAT_BLOB_MOUNT *Mount)
-{
-  EFI_STATUS  Status;
-
-  Status = SfbFatBlobUnpublish (Mount);
-  if (EFI_ERROR (Status)) {
-    return Status;
-  }
-  if (Mount->Map != NULL) {
-    SfbImageDiskDestroy (&Mount->ImageDisk);
-    FreePool (Mount->Map);
-    Mount->Map = NULL;
-  }
-  if (Mount->Path != NULL) {
-    FreePool (Mount->Path);
-    Mount->Path = NULL;
-  }
-  if (Mount->Source != NULL) {
-    Status = Ext4ReleaseImageFileSystem (Mount->Source);
-    if (EFI_ERROR (Status) && Status != EFI_NOT_FOUND) {
-      DEBUG ((EFI_D_ERROR, "SFB: blob ext4 release: %r\n", Status));
-    }
-    if (EFI_ERROR (Status)) {
-      return Status;
-    }
-    Mount->Source = NULL;
-  }
-  return EFI_SUCCESS;
-}
-
-STATIC
-EFI_STATUS
-SfbMountEfispFatOnVolume (IN EFI_HANDLE Volume, IN OUT SFB_FAT_BLOB_MOUNT *Mount)
-{
-  EFI_STATUS                       Status;
-  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs = NULL;
-  EFI_FILE_PROTOCOL                *Root = NULL;
-  EFI_FILE_PROTOCOL                *File = NULL;
-  EFI_DEVICE_PATH_PROTOCOL         *ParentPath;
-  VENDOR_DEVICE_PATH               Node;
-
-  Mount->Source = Volume;
-
-  Status = Ext4OpenImageFileSystem (Volume, &Fs);
-  if (EFI_ERROR (Status) || Fs == NULL) {
-    Status = EFI_ERROR (Status) ? Status : EFI_NOT_FOUND;
-    goto Failed;
-  }
-
-  Status = Fs->OpenVolume (Fs, &Root);
-  if (EFI_ERROR (Status) || Root == NULL) {
-    Status = EFI_ERROR (Status) ? Status : EFI_DEVICE_ERROR;
-    goto Failed;
-  }
-
-  Status = Root->Open (Root, &File, (CHAR16 *)L"\\efisp\\settings.fat",
-                       EFI_FILE_MODE_READ, 0);
-  if (EFI_ERROR (Status) || File == NULL) {
-    Status = EFI_ERROR (Status) ? Status : EFI_DEVICE_ERROR;
-    Root->Close (Root);
-    Root = NULL;
-    goto Failed;
-  }
-
-  Status = Ext4MapImage (File, &Mount->Map);
-  File->Close (File);
-  Root->Close (Root);
-  if (EFI_ERROR (Status)) {
-    Mount->Map = NULL;
-    goto Failed;
-  }
-
-  Status = SfbImageDiskInit (&Mount->ImageDisk, Mount->Map);
-  if (EFI_ERROR (Status)) {
-    goto Failed;
-  }
-
-  ParentPath = DevicePathFromHandle (Volume);
-  if (ParentPath == NULL) {
-    Status = EFI_NOT_READY;
-    goto Failed;
-  }
-  ZeroMem (&Node, sizeof (Node));
-  Node.Header.Type = MEDIA_DEVICE_PATH;
-  Node.Header.SubType = MEDIA_VENDOR_DP;
-  SetDevicePathNodeLength (&Node.Header, sizeof (Node));
-  CopyMem (&Node.Guid, &mSfbFatBlobPathGuid, sizeof (Node.Guid));
-  Mount->Path = AppendDevicePathNode (ParentPath, &Node.Header);
-  if (Mount->Path == NULL) {
-    Status = EFI_OUT_OF_RESOURCES;
-    goto Failed;
-  }
-
-  Status = gBS->InstallMultipleProtocolInterfaces (
-                  &Mount->Disk,
-                  &gEfiBlockIoProtocolGuid, &Mount->ImageDisk.Block,
-                  &gEfiDevicePathProtocolGuid, Mount->Path,
-                  NULL);
-  if (EFI_ERROR (Status)) {
-    Mount->Disk = NULL;
-    goto Failed;
-  }
-
-  Status = gBS->ConnectController (Mount->Disk, NULL, NULL, TRUE);
-  if (!EFI_ERROR (Status)) {
-    Fs = NULL;
-    Status = gBS->HandleProtocol (Mount->Disk,
-                                  &gEfiSimpleFileSystemProtocolGuid,
-                                  (VOID **)&Fs);
-    if (!EFI_ERROR (Status) && Fs == NULL) {
-      Status = EFI_DEVICE_ERROR;
-    }
-  }
-  if (EFI_ERROR (Status)) {
-    goto Failed;
-  }
-
-  DEBUG ((EFI_D_INFO, "SFB: efisp.fat mounted: %Lu bytes\n", Mount->Map->Bytes));
-  return EFI_SUCCESS;
-
-Failed:
-  DEBUG ((EFI_D_ERROR, "SFB: efisp.fat mount failed: %r\n", Status));
-  {
-    EFI_STATUS Cleanup = SfbFatBlobUnmount (Mount);
-    if (EFI_ERROR (Cleanup)) {
-      DEBUG ((EFI_D_ERROR, "SFB: blob cleanup deferred: %r\n", Cleanup));
-    }
-  }
-  return Status;
-}
-
-STATIC
-VOID
-SfbMountEfispFatVolumes (VOID)
-{
-  EFI_STATUS  Status;
-  EFI_HANDLE  *All = NULL;
-  UINTN       Count = 0;
-  UINTN       Index;
-  UINTN       Mount;
-
-  if (!mSfbFatStackStarted) {
-    return;
-  }
-
-  Status = gBS->LocateHandleBuffer (ByProtocol,
-                                    &gEfiSimpleFileSystemProtocolGuid,
-                                    NULL, &Count, &All);
-  if (EFI_ERROR (Status) || All == NULL) {
-    return;
-  }
-
-  for (Index = 0; Index < Count; Index++) {
-    EFI_FILE_PROTOCOL   *Probe = NULL;
-    SFB_FAT_BLOB_MOUNT  *Slot;
-    BOOLEAN             Known = FALSE;
-
-    if (!SfbIsExt4Volume (All[Index])) {
-      continue;
-    }
-    for (Mount = 0; Mount < mSfbFatBlobMountCount; Mount++) {
-      if (mSfbFatBlobMounts[Mount].Source == All[Index]) {
-        Known = TRUE;
-        break;
-      }
-    }
-    if (Known || mSfbFatBlobMountCount >= SFB_FAT_BLOB_MAX_MOUNTS) {
-      continue;
-    }
-
-    if (EFI_ERROR (SfbOpenVolumeRoot (All[Index], &Probe)) || Probe == NULL) {
-      continue;
-    }
-    Status = SfbFileExists (Probe, L"\\efisp\\settings.fat");
-    Probe->Close (Probe);
-    if (!Status) {
-      continue;
-    }
-
-    Slot = &mSfbFatBlobMounts[mSfbFatBlobMountCount];
-    ZeroMem (Slot, sizeof (*Slot));
-    Status = SfbMountEfispFatOnVolume (All[Index], Slot);
-    if (EFI_ERROR (Status)) {
-      if (Slot->Source != NULL) {
-        mSfbFatBlobMountCount++;
-      }
-      continue;
-    }
-    mSfbFatBlobMountCount++;
-  }
-
-  FreePool (All);
-}
-
 EFI_STATUS
 SfbLocateVolumes (OUT EFI_HANDLE **Handles, OUT UINTN *Count)
 {
@@ -668,7 +425,6 @@ SfbLocateVolumes (OUT EFI_HANDLE **Handles, OUT UINTN *Count)
   *Handles = NULL;
   *Count = 0;
 
-  SfbMountEfispFatVolumes ();
 
   Status = gBS->LocateHandleBuffer (ByProtocol,
                                     &gEfiSimpleFileSystemProtocolGuid,
@@ -680,7 +436,7 @@ SfbLocateVolumes (OUT EFI_HANDLE **Handles, OUT UINTN *Count)
   }
 
   for (Index = 0; Index < AllCount; Index++) {
-    if (SfbIsFatVolume (All[Index]) ||
+    if (SfbIsSettingsVolume (All[Index]) || SfbIsFatVolume (All[Index]) ||
         (SfbIsExt4Volume (All[Index]) &&
          SfbVolumeHasDir (All[Index], L"\\efisp"))) {
       All[Kept++] = All[Index];
@@ -701,15 +457,11 @@ SfbLocateVolumes (OUT EFI_HANDLE **Handles, OUT UINTN *Count)
   return EFI_SUCCESS;
 }
 
-BOOLEAN
-SfbIsSettingsVolume (IN EFI_HANDLE Volume)
+BOOLEAN SfbIsSettingsVolume (EFI_HANDLE Volume)
 {
-  UINTN Index;
-  for (Index = 0; Index < mSfbFatBlobMountCount; Index++) {
-    if (mSfbFatBlobMounts[Index].Disk == Volume &&
-        mSfbFatBlobMounts[Index].ImageDisk.Active) return TRUE;
-  }
-  return FALSE;
+  EFI_HANDLE Config = NULL;
+  (VOID)SfbConfigStoreGetFs (NULL, &Config);
+  return Volume != NULL && Volume == Config;
 }
 
 BOOLEAN
@@ -894,4 +646,122 @@ SfbGetVolumeLabel (IN EFI_FILE_PROTOCOL *Root,
   }
 
   FreePool (Label);
+}
+
+typedef struct { EFI_HANDLE Handle; UINT32 Disk; UINT32 Part; } SFB_VOLUME;
+STATIC
+EFI_STATUS
+SfbListVolumes (OUT SFB_VOLUME **Table, OUT UINTN *Count)
+{
+  SFB_VOLUME  *Vols;
+  UINT32      Lun;
+  UINT32      MaxLuns = GetMaxLuns ();
+  UINTN       Used = 0;
+  UINTN       j;
+  EFI_HANDLE  Config = NULL;
+
+  *Table = NULL;
+  *Count = 0;
+  Vols = AllocateZeroPool ((MAX_LUNS * MAX_NUM_PARTITIONS + 1) * sizeof (*Vols));
+  if (Vols == NULL) {
+    return EFI_OUT_OF_RESOURCES;
+  }
+
+  for (Lun = 0; Lun < MaxLuns && Lun < MAX_LUNS; Lun++) {
+    for (j = 0; j < Ptable[Lun].MaxHandles && j < MAX_NUM_PARTITIONS; j++) {
+      if (Ptable[Lun].HandleInfoList[j].Handle != NULL) {
+        Vols[Used].Handle = Ptable[Lun].HandleInfoList[j].Handle;
+        Vols[Used].Disk = Lun;
+        Vols[Used].Part = (UINT32)j;
+        Used++;
+      }
+    }
+  }
+
+  (VOID)SfbConfigStoreGetFs (NULL, &Config);
+  if (Config != NULL) {
+    Vols[Used].Handle = Config;
+    Vols[Used].Disk = 0x7fffffff;
+    Vols[Used].Part = 0;
+    Used++;
+  }
+
+  *Table = Vols;
+  *Count = Used;
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS
+SfbGetVolumeAddress (IN EFI_HANDLE Volume, OUT UINT32 *Disk, OUT UINT32 *Part)
+{
+  SFB_VOLUME  *Vols = NULL;
+  UINTN       Count = 0;
+  UINTN       Index;
+  EFI_STATUS  Status = EFI_NOT_FOUND;
+
+  if (SfbIsExt4Volume (Volume)) {
+    EFI_FILE_PROTOCOL *Root = NULL;
+    if (!EFI_ERROR (SfbOpenVolumeRoot (Volume, &Root))) {
+      BOOLEAN Persist = SfbFileExists (Root, L"\\efisp\\MENU.ID");
+      Root->Close (Root);
+      if (Persist) { *Disk = 0x7ffffffe; *Part = 0; return EFI_SUCCESS; }
+    }
+  }
+  if (EFI_ERROR (SfbListVolumes (&Vols, &Count))) {
+    return EFI_OUT_OF_RESOURCES;
+  }
+  for (Index = 0; Index < Count; Index++) {
+    if (Vols[Index].Handle == Volume) {
+      *Disk = Vols[Index].Disk;
+      *Part = Vols[Index].Part;
+      Status = EFI_SUCCESS;
+      break;
+    }
+  }
+  FreePool (Vols);
+  if (EFI_ERROR (Status)) {
+    EFI_DEVICE_PATH_PROTOCOL *Path = DevicePathFromHandle (Volume);
+    UINT32 Crc;
+    if (Path != NULL && !EFI_ERROR (gBS->CalculateCrc32 (Path, GetDevicePathSize (Path), &Crc))) {
+      *Disk = Crc | 0x80000000U;
+      *Part = 0;
+      Status = EFI_SUCCESS;
+    }
+  }
+  return Status;
+}
+
+EFI_HANDLE
+SfbFindVolumeByAddress (IN UINT32 Disk, IN UINT32 Part)
+{
+  SFB_VOLUME  *Vols = NULL;
+  UINTN       Count = 0;
+  UINTN       Index;
+  EFI_HANDLE  Found = NULL;
+
+  if (EFI_ERROR (SfbListVolumes (&Vols, &Count))) {
+    return NULL;
+  }
+  for (Index = 0; Index < Count; Index++) {
+    if (Vols[Index].Disk == Disk && Vols[Index].Part == Part) {
+      Found = Vols[Index].Handle;
+      break;
+    }
+  }
+  FreePool (Vols);
+  if (Found == NULL && ((Disk & 0x80000000U) != 0 || Disk == 0x7ffffffe)) {
+    EFI_HANDLE *Handles = NULL;
+    UINTN HandleCount = 0;
+    if (!EFI_ERROR (SfbLocateVolumes (&Handles, &HandleCount))) {
+      for (Index = 0; Index < HandleCount; Index++) {
+        UINT32 D, P;
+        if (!EFI_ERROR (SfbGetVolumeAddress (Handles[Index], &D, &P)) && D == Disk && P == Part) {
+          if (Found != NULL) { Found = NULL; break; }
+          Found = Handles[Index];
+        }
+      }
+      FreePool (Handles);
+    }
+  }
+  return Found;
 }

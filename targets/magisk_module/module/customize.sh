@@ -1,5 +1,10 @@
 #!/system/bin/sh
 
+umask 077
+. "$MODPATH/bin/operation_lock.sh" || abort "Missing operation lock"
+efi_operation_acquire || abort "Another boot component operation is running"
+trap efi_operation_release EXIT
+
 SKIPMOUNT=false
 case "$ARCH" in arm64) ;; *) abort "Unsupported architecture" ;; esac
 MODDIR=$MODPATH
@@ -168,6 +173,9 @@ else
   ui_print "$T_OPT_SKIP"
 fi
 
+if grep -q ' /mnt/vendor/persist ' /proc/mounts && [ -s /mnt/vendor/persist/efisp/boot.efi ]; then
+  ui_print "Existing boot.efi detected; keeping installed boot components"
+else
 ui_print ""
 ui_print "$T_MENU"
 ui_print "$T_CHOICE"
@@ -182,6 +190,19 @@ if [ "$(wait_volume_key)" = up ]; then
   sh "$MODPATH/bin/bl_flasher.sh" flash install || show_patch_failure
 else
   ui_print "$T_UPDATE"
+fi
+
+fi
+
+if grep -q ' /mnt/vendor/persist ' /proc/mounts && [ -s /mnt/vendor/persist/efisp/boot.efi ]; then
+  settings=/mnt/vendor/persist/efisp/settings.fat
+  if [ -e "$settings" ]; then
+    "$MODPATH/bin/hawi_image" check-settings "$settings" || abort "Invalid settings file; original retained"
+  else
+    "$MODPATH/bin/hawi_image" settings "$MODPATH/tmp/settings.fat" &&
+      mv "$MODPATH/tmp/settings.fat" "$settings" || abort "Cannot create settings file"
+  fi
+  [ -s /mnt/vendor/persist/efisp/MENU.ID ] || cat /proc/sys/kernel/random/uuid >/mnt/vendor/persist/efisp/MENU.ID || abort "Cannot initialize menu settings"
 fi
 
 if [ -d /data/adb/gbl-root-hawi ] && [ ! -L /data/adb/gbl-root-hawi ]; then

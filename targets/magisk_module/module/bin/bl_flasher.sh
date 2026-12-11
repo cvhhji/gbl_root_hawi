@@ -8,6 +8,8 @@ if [ -z "$MODDIR" ]; then
   exit 1
 fi
 
+. "$MODDIR/bin/operation_lock.sh" || exit 1
+
 export MODPATH=$MODDIR
 export BINDIR=$MODDIR/bin
 export KSU_MODULE=${KSU_MODULE:-gbl_root_hawi}
@@ -192,6 +194,16 @@ hawi_run() (
     hawi_error 'Update qmcs before writing the renamed entry'
     exit 1
   fi
+  ota_marker="$HAWI_DEST/.ota-hawi$hawi_target"
+  if [ "$hawi_action" = ota ]; then
+    ota_source="$HAWI_BY_NAME/android_esp$hawi_target"
+    [ -b "$ota_source" ] || ota_source="$HAWI_BY_NAME/abl$hawi_target"
+    ota_digest=$(hawi_hash "$ota_source") || exit 1
+    if [ -f "$ota_marker" ] && [ "$(cat "$ota_marker")" = "$ota_digest" ]; then
+      hawi_error 'This OTA was already processed'
+      exit 1
+    fi
+  fi
   umask 077
   mkdir -p "$MODDIR/tmp" || exit 1
   HAWI_WORK=$(mktemp -d "$MODDIR/tmp/work.XXXXXX") || exit 1
@@ -215,6 +227,10 @@ hawi_run() (
   if [ "$hawi_update_files" = 1 ]; then hawi_apply_files || exit 1; fi
   if [ "$hawi_action" != menu ]; then hawi_write_entry "$hawi_target" || exit 1; fi
   if [ "$hawi_update_files" = 1 ]; then hawi_sync_menu_name || exit 1; fi
+  if [ "$hawi_action" = ota ]; then
+    printf '%s\n' "$ota_digest" >"$HAWI_WORK/ota-marker" || exit 1
+    hawi_put "$HAWI_WORK/ota-marker" "$ota_marker" || exit 1
+  fi
   printf 'Boot files verified; target=%s\n' "$hawi_target"
 )
 
@@ -421,7 +437,7 @@ current_pid() {
   return 1
 }
 
-cleanup_lock() { rm -rf "$LOCK_DIR" "$PID_FILE" "$COMMAND_LOG" "$RUNTIME_DIR/patch.log"; }
+cleanup_lock() { rm -rf "$LOCK_DIR" "$PID_FILE" "$COMMAND_LOG" "$RUNTIME_DIR/patch.log"; efi_operation_release; }
 
 print_status() {
   ensure_runtime
@@ -515,6 +531,8 @@ run_patch() {
   esac
 
   ensure_runtime
+  efi_operation_acquire || { write_state error "$TEXT_BUSY"; return 1; }
+  trap efi_operation_release EXIT
   mkdir "$LOCK_DIR" 2>/dev/null || {
     write_log "$TEXT_BUSY"
     exit 1
@@ -662,6 +680,8 @@ run_flash() {
   esac
   ensure_runtime
   current_pid >/dev/null 2>&1 || true
+  efi_operation_acquire || { write_state error "$TEXT_BUSY"; return 1; }
+  trap efi_operation_release EXIT
   mkdir "$LOCK_DIR" 2>/dev/null || {
     emit 'ALREADY_RUNNING=1'
     return 1

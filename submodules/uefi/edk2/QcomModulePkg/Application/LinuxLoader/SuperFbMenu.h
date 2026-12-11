@@ -1,72 +1,42 @@
 /*
+ * Boot menu for the "super fastboot only" (TEST_ADAPTER) product.
+ *
+ * The loader carries its own FAT stack, so it can enumerate FAT32 volumes and
+ * offer whatever removable/ESP boot loaders it finds there even on platforms
+ * whose firmware exposes nothing but Block I/O.
+ *
  * Copyright (c) 2026, contributors to the canoe ABL tree.
  * SPDX-License-Identifier: BSD-3-Clause
  */
+
 #ifndef __SUPER_FB_MENU_H__
 #define __SUPER_FB_MENU_H__
 
 #include <Uefi.h>
+#include <Protocol/BlockIo.h>
 #include <Protocol/DevicePath.h>
 #include <Protocol/SimpleFileSystem.h>
 
+#include "SuperFbEntryList.h"
+
+
 #define SFB_BOOT_FILE_PATH  L"\\EFI\\BOOT\\BOOTAA64.EFI"
-#define SFB_DESC_FILE_PATH  L"\\EFI\\DESC"
 
-#define SFB_BOOTENTRIES_PATH  L"\\BOOTENTRIES"
 
-#define SFB_DRIVER_LIST_NAME  L"DRIVER.LIST"
 
-#define SFB_LIST_MAX_BYTES    8192
+#define SFB_VOLUME_ENTRIES_PATH  L"\\ENTRIES.CFG"
+
+
+
+#define SFB_STORE_DIR_PATH       L"\\CONFIG"
+#define SFB_STORE_ENTRIES_PATH   L"\\CONFIG\\ENTRIES.CFG"
+#define SFB_STORE_TEMP_PATH      L"\\CONFIG\\ENTRIES.TMP"
 
 #define SFB_DESC_CHARS       48
-#define SFB_PATH_CHARS       256
-#define SFB_MAX_ENTRIES      24
 #define SFB_MAX_DIR_ENTRIES  128
 
-#define SFB_MAX_SUBMENU_DEPTH  8
 
-#define SFB_NO_INDEX  ((UINTN)-1)
-
-typedef enum {
-
-  SfbEntryEfiFile = 0,
-
-  SfbEntrySubmenu,
-
-  SfbEntryFastboot,
-  SfbEntrySelector,
-  SfbEntryLanguage,
-
-  SfbEntryBack,
-
-  SfbEntryPowerOff,
-  SfbEntryRestart
-} SFB_ENTRY_KIND;
-
-typedef struct {
-  SFB_ENTRY_KIND            Kind;
-
-  BOOLEAN                   IsCustom;
-
-  BOOLEAN                   NoDefault;
-  CHAR16                    Desc[SFB_DESC_CHARS];
-  CHAR16                    Path[SFB_PATH_CHARS];
-
-  CHAR16                    VolLabel[SFB_DESC_CHARS];
-  EFI_HANDLE                Volume;
-
-  EFI_DEVICE_PATH_PROTOCOL  *DevicePath;
-} SFB_BOOT_ENTRY;
-
-typedef struct {
-  SFB_BOOT_ENTRY  Entry[SFB_MAX_ENTRIES];
-  UINTN           Count;
-  UINTN           EntryLimit;
-
-  UINTN           DefaultIndex;
-
-  BOOLEAN         DefaultIsPersisted;
-} SFB_MENU_STATE;
+#define SFB_MAX_MENU_DEPTH   8
 
 typedef enum {
   SfbKeyTimeout = 0,
@@ -75,29 +45,47 @@ typedef enum {
   SfbKeySelect
 } SFB_KEY;
 
+
+
+
+
+
+
+
+
 EFI_STATUS
 SfbStartFatStack (VOID);
+
+
+
+
+
+
+
+
 
 EFI_STATUS
 SfbLocateVolumes (OUT EFI_HANDLE **Handles, OUT UINTN *Count);
 
+
 BOOLEAN
 SfbIsFatVolume (IN EFI_HANDLE Volume);
 
-BOOLEAN
-SfbIsSettingsVolume (IN EFI_HANDLE Volume);
 
 BOOLEAN
 SfbIsExt4Volume (IN EFI_HANDLE Volume);
 
-CONST CHAR16 *
-SfbVolumeRootPrefix (IN EFI_HANDLE Volume);
-
 EFI_STATUS
 SfbOpenVolumeRoot (IN EFI_HANDLE Volume, OUT EFI_FILE_PROTOCOL **Root);
 
+
 BOOLEAN
 SfbFileExists (IN EFI_FILE_PROTOCOL *Root, IN CONST CHAR16 *Path);
+
+
+
+
+
 
 EFI_STATUS
 SfbReadFileBytes (IN EFI_FILE_PROTOCOL *Root,
@@ -106,98 +94,190 @@ SfbReadFileBytes (IN EFI_FILE_PROTOCOL *Root,
                   IN UINTN             MaxBytes,
                   OUT UINTN            *BytesRead);
 
+
+
+
+
+
 BOOLEAN
 SfbIsEfiDriverFile (IN EFI_FILE_PROTOCOL *Root, IN CONST CHAR16 *Path);
+
+
+
+
 
 VOID
 SfbConnectAll (VOID);
 
-VOID
-SfbReadAnsiDescription (IN EFI_FILE_PROTOCOL *Root,
-                        IN CONST CHAR16      *Path,
-                        OUT CHAR16           *Out,
-                        IN UINTN             OutChars);
 
 VOID
 SfbGetVolumeLabel (IN EFI_FILE_PROTOCOL *Root,
                    OUT CHAR16           *Out,
                    IN UINTN             OutChars);
 
-#define SFB_STORE_SLOT_BYTES  1024
-#define SFB_STORE_SLOTS       3
 
-#define SFB_STORE_DEFAULT  1
-#define SFB_STORE_CUSTOM   2
-#define SFB_STORE_LANGUAGE 0
 
-EFI_STATUS
-SfbStoreWrite (IN UINTN Slot, IN CONST CHAR8 *Text);
+
+
+
+
 
 EFI_STATUS
-SfbStoreRead (IN UINTN Slot, OUT CHAR8 *Out, IN UINTN OutBytes);
+SfbGetVolumeAddress (IN EFI_HANDLE Volume, OUT UINT32 *Disk, OUT UINT32 *Part);
+
+
+EFI_HANDLE
+SfbFindVolumeByAddress (IN UINT32 Disk, IN UINT32 Part);
+
+
+
+
+SFB_ENTRY_LIST *
+SfbEntries (VOID);
+
+
+
+
+
+
+EFI_STATUS
+SfbLoadStoredEntries (IN OUT SFB_ENTRY_LIST *List);
+
+
+
+
+
+
+EFI_STATUS
+SfbUpdateEntries (IN OUT SFB_ENTRY_LIST *List, OUT BOOLEAN *Changed OPTIONAL);
+
+
+
+
+
+
+EFI_STATUS
+SfbWriteStoredEntries (IN CONST SFB_ENTRY_LIST *List);
+
+
+
+
+
+
+
 
 VOID
-SfbBuildMenu (OUT SFB_MENU_STATE *Menu);
+SfbRunStartup (IN BOOLEAN MenuRequested);
 
-EFI_STATUS
-SfbBuildSubMenu (OUT SFB_MENU_STATE *Menu,
-                 IN EFI_HANDLE      Volume,
-                 IN CONST CHAR16    *EntriesPath);
-
-VOID
-SfbFreeMenu (IN OUT SFB_MENU_STATE *Menu);
-
-EFI_STATUS
-SfbSaveDefaultEntry (IN CONST SFB_BOOT_ENTRY *Entry);
-
-EFI_STATUS
-SfbSaveCustomEntry (IN CONST SFB_BOOT_ENTRY *Entry);
-
-EFI_STATUS
-SfbLaunchEntry (IN CONST SFB_BOOT_ENTRY *Entry,
-                IN BOOLEAN              Temporary,
-                IN BOOLEAN              ClearScreen);
-
-EFI_STATUS
-SfbLoadDriver (IN EFI_HANDLE Volume, IN CONST CHAR16 *Path);
-
-BOOLEAN
-SfbLaunchDefaultEntry (VOID);
 
 EFI_STATUS
 SfbMakeFileEntry (IN EFI_HANDLE        Volume,
                   IN CONST CHAR16      *PathOnVolume,
-                  IN CONST CHAR16      *Desc,
+                  IN CONST CHAR16      *Name,
                   OUT SFB_BOOT_ENTRY   *Entry);
 
-VOID
-SfbFreeEntry (IN OUT SFB_BOOT_ENTRY *Entry);
+
+
+
+
+
+
+
+
+
+
+EFI_STATUS
+SfbLaunchEntry (IN CONST SFB_BOOT_ENTRY *Entry,
+                IN BOOLEAN              ClearScreen,
+                OUT BOOLEAN             *NotPeImage OPTIONAL);
+
+
+
+
+
+
+EFI_STATUS
+SfbLoadDriver (IN EFI_HANDLE Volume, IN CONST CHAR16 *Path);
+
+
+
+
+
+
+
+
+
 
 BOOLEAN
 SfbRunBootMenu (VOID);
 
+
 VOID
 SfbRunFileBrowser (VOID);
+
+
+
+
+
+BOOLEAN
+SfbBrowseVolume (IN EFI_HANDLE   Volume,
+                 IN CONST CHAR16 *VolumeLabel,
+                 IN CONST CHAR16 *BrowseRoot);
+
+
+
+
+
 
 VOID
 SfbShowFastbootMode (VOID);
 
+
+
+
+
+
+
 VOID
 SfbShowEnteringMenu (VOID);
 
+
+
+
+
+
+
+
 VOID
-SfbShowBootingScreen (IN CONST CHAR16 *Name,
-                      IN CONST CHAR16 *FilePath,
-                      IN BOOLEAN       ClearScreen);
+SfbShowBootingScreen (IN CONST CHAR16 *Name, IN CONST CHAR16 *FilePath, IN BOOLEAN ClearScreen);
+
+
+
+
+
+
+
+VOID
+SfbShowEnteringScreen (IN CONST CHAR16 *What);
+
+
+
+
+
+VOID
+SfbDebounceMenuExit (VOID);
+
 
 SFB_KEY
 SfbWaitForKey (IN UINT32 TimeoutMs);
 
+
+
+
 #define SFB_VISIBLE_ROWS  12
 
 VOID
-SfbBeginScreen (IN CONST CHAR16 *Title, IN CONST CHAR16 *Subtitle OPTIONAL,
-                IN UINTN ContentRows);
+SfbBeginScreen (IN CONST CHAR16 *Title, IN CONST CHAR16 *Subtitle OPTIONAL);
 
 VOID
 SfbEndScreen (IN CONST CHAR16 *Footer);
@@ -207,20 +287,16 @@ SfbDrawRow (IN BOOLEAN      Selected,
             IN CONST CHAR16 *Marker,
             IN CONST CHAR16 *Text);
 
+
 UINTN
 SfbWindowStart (IN UINTN Cursor, IN UINTN Count, IN UINTN Rows);
 
 VOID
 SfbMoveCursor (IN OUT UINTN *Cursor, IN UINTN Count, IN SFB_KEY Key);
 
+
 VOID
 SfbReportStatus (IN CONST CHAR16 *What, IN EFI_STATUS Status);
-
-VOID
-SfbShowEnteringScreen (IN CONST CHAR16 *What);
-
-VOID
-SfbDebounceMenuExit (VOID);
 
 VOID
 SfbInitializeText (VOID);
@@ -251,5 +327,18 @@ SfbPrint (IN CONST CHAR16 *Format, ...);
 
 UINTN EFIAPI
 SfbFormat (OUT CHAR16 *Buffer, IN UINTN BufferSize, IN CONST CHAR16 *Format, ...);
+
+
+VOID SfbRunLanguageMenu (VOID);
+BOOLEAN SfbIsSettingsVolume (EFI_HANDLE Volume);
+CONST CHAR16 *SfbVolumeRootPrefix (EFI_HANDLE Volume);
+
+#define SFB_STORE_LANGUAGE 0
+#define SFB_STORE_DEFAULT 1
+#define SFB_STORE_SLOT_BYTES 1024
+#define SFB_STORE_SLOTS 3
+#define SFB_STORE_CUSTOM 2
+EFI_STATUS SfbStoreRead (UINTN Slot, CHAR8 *Out, UINTN OutBytes);
+EFI_STATUS SfbStoreWrite (UINTN Slot, CONST CHAR8 *Text);
 
 #endif

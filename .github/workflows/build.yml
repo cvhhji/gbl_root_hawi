@@ -14,7 +14,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld llvm gcc uuid-dev liblzma-dev build-essential mingw-w64 zip
+          sudo apt-get install -y clang lld llvm gcc uuid-dev liblzma-dev libssl-dev build-essential mingw-w64 zip
           python3 -m pip install tree-sitter-language-pack==1.29.0
           echo "NDK_PATH=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
       - name: Check module scripts
@@ -42,6 +42,21 @@ jobs:
           "$toolkit/bin/hawi_image" check-settings "$RUNNER_TEMP/settings.fat"
           if "$toolkit/bin/patch_abl" "$RUNNER_TEMP/settings.fat" "$RUNNER_TEMP/invalid.efi"; then exit 1; fi
           test ! -e "$RUNNER_TEMP/invalid.efi"
+      - name: Build application components
+        run: |
+          make -C submodules/uefi securefastboot
+          make -C submodules/hawi_image build_android
+          make tools_fastboot_auth
+          python3 tools/app_payload/export_payload.py --platform hawi --source . --module targets/magisk_module/build/module_android.zip --wrapper submodules/uefi/build/SecureFastboot.efi --output app-components/hawi-payload.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-components-hawi
+          path: app-components/hawi-payload.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fastboot_auth
+          path: tools/fastboot_auth/fastboot_auth
+
       - name: Unpack artifacts
         run: |
           set -eu

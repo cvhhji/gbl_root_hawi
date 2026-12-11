@@ -14,6 +14,7 @@ build:
 	cp ../../submodules/hawi_image/build/hawi_image build/toolkit/bin/hawi_image
 	cp ../../submodules/patcher/build/patch_abl build/toolkit/bin/patch_abl
 	cp ../../submodules/ablfvextractor/build/extractfv build/toolkit/bin/extractfv
+	printf '%s\n' hawi-menu-v1 > build/toolkit/efisp/MENU.ID
 	python3 ../../tools/strip_comments.py build/toolkit
 	chmod 0755 build/toolkit/build.sh build/toolkit/bin/*
 	cd build/toolkit && zip -r ../toolkit_linux.zip .

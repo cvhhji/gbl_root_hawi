@@ -16,6 +16,7 @@ build:
 	cp ../../submodules/patcher/build/patch_abl_android build/toolkit/bin/patch_abl
 	cp ../../submodules/ablfvextractor/build/extractfv_android build/toolkit/bin/extractfv
 	cp ../../submodules/magisk_tools/build/patch_tools build/toolkit/bin/patch_tools
+	printf '%s\n' hawi-menu-v1 > build/toolkit/efisp/MENU.ID
 	python3 ../../tools/strip_comments.py build/toolkit
 	chmod 0755 build/toolkit/build.sh build/toolkit/bin/*
 	cd build/toolkit && zip -r ../toolkit_android.zip .

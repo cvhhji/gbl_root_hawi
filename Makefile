@@ -26,3 +26,9 @@ target_magisk_module:
 	cd targets/magisk_module && make build
 target_toolkit_android:
 	cd targets/toolkit_android && make build
+
+target_android_app_payload:
+	$(MAKE) -C tools/app_payload export
+
+tools_fastboot_auth:
+	$(MAKE) -C tools/fastboot_auth
