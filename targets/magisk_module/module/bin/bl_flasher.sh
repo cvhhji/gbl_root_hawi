@@ -18,6 +18,7 @@ HAWI_DEST=$HAWI_PERSIST/efisp
 HAWI_BY_NAME=/dev/block/by-name
 HAWI_MENU=/mnt/vendor/qmcs
 
+hawi_trace() { printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 hawi_hash() { sha256sum "$1" | awk '{print $1}'; }
 hawi_line() { [ -f "$1" ] && IFS= read -r _hawi_line <"$1" && printf '%s\n' "$_hawi_line"; }
 hawi_error() {
@@ -62,6 +63,7 @@ hawi_menu_check_geometry() (
   [ "$#" = 4 ] || exit 1
   [ "$1" = "$(blockdev --getss "$HAWI_BY_NAME/qmcs")" ] &&
     [ "$4" -le "$(blockdev --getsize64 "$HAWI_BY_NAME/qmcs")" ] || exit 1
+  hawi_trace "qmcs geometry: sector=$1, cluster=$2, clusters=$3, bytes=$4"
   cluster=$2 count=$3
   mounted=$(stat -f -c '%S %b' "$HAWI_MENU") || exit 1
   set -- $mounted
@@ -69,6 +71,7 @@ hawi_menu_check_geometry() (
     hawi_error 'Menu filesystem layout mismatch; restart after restoring matching firmware'
 )
 hawi_preflight() {
+  hawi_trace "Preflight: model=$(getprop ro.product.model), soc=$(getprop ro.soc.model), current=$(hawi_current), build=$(getprop ro.build.version.incremental)"
   [ "$(id -u)" = 0 ] || hawi_error 'Root required' || return 1
   hawi_platform >/dev/null || hawi_error 'Unsupported platform' || return 1
   hawi_current >/dev/null || return 1
@@ -83,7 +86,8 @@ hawi_preflight() {
 hawi_put() (
   source=$1 destination=$2 mode=${3:-0644}
   [ -f "$source" ] && [ ! -L "$destination" ] || exit 1
-  if [ -f "$destination" ] && [ "$(hawi_hash "$source")" = "$(hawi_hash "$destination")" ]; then exit 0; fi
+  if [ -f "$destination" ] && [ "$(hawi_hash "$source")" = "$(hawi_hash "$destination")" ]; then hawi_trace "Already current: $destination"; exit 0; fi
+  hawi_trace "Deploy: $destination, source_sha256=$(hawi_hash "$source")"
   mkdir -p "${destination%/*}" || exit 1
   stage="$destination.hawi-new-$$"
   [ ! -e "$stage" ] && [ ! -L "$stage" ] || exit 1
@@ -91,7 +95,8 @@ hawi_put() (
   cp "$source" "$stage" && chmod "$mode" "$stage" && sync || exit 1
   [ "$(hawi_hash "$source")" = "$(hawi_hash "$stage")" ] || exit 1
   mv -f "$stage" "$destination" && sync || exit 1
-  [ "$(hawi_hash "$source")" = "$(hawi_hash "$destination")" ]
+  [ "$(hawi_hash "$source")" = "$(hawi_hash "$destination")" ] || exit 1
+  hawi_trace "File readback verified: $destination"
 )
 hawi_entries() (
   existing=$1 defaults=$2 output=$3
@@ -121,10 +126,12 @@ hawi_prepare_entry() {
   hawi_target=$1
   hawi_block=$(hawi_node "uefisecapp$hawi_target") || hawi_error "Missing uefisecapp$hawi_target block device" || return 1
   HAWI_ENTRY_BEFORE=$(hawi_hash "$hawi_block") || return 1
+  hawi_trace "UefiSecApp input: $hawi_block, bytes=$(blockdev --getsize64 "$hawi_block"), sha256=$HAWI_ENTRY_BEFORE"
   dd if="$hawi_block" of="$HAWI_WORK/input.img" bs=4M >/dev/null 2>&1 || return 1
   [ "$(hawi_hash "$HAWI_WORK/input.img")" = "$HAWI_ENTRY_BEFORE" ] || return 1
   "$MODDIR/bin/hawi_ta" "$HAWI_WORK/input.img" "$HAWI_WORK/uefisecapp.img" || return 1
   [ "$(stat -c %s "$HAWI_WORK/uefisecapp.img")" = "$(blockdev --getsize64 "$hawi_block")" ] || return 1
+  hawi_trace "UefiSecApp output: sha256=$(hawi_hash "$HAWI_WORK/uefisecapp.img")"
   rm -f "$HAWI_WORK/input.img"
 }
 hawi_prepare_loader() {
@@ -132,27 +139,33 @@ hawi_prepare_loader() {
   hawi_input="$HAWI_BY_NAME/android_esp$hawi_target"
   [ -b "$hawi_input" ] || hawi_input="$HAWI_BY_NAME/abl$hawi_target"
   [ -b "$hawi_input" ] || hawi_error "Missing android_esp$hawi_target or abl$hawi_target block device" || return 1
+  hawi_trace "Loader input: $hawi_input, bytes=$(blockdev --getsize64 "$hawi_input"), sha256=$(hawi_hash "$hawi_input")"
   mkdir "$HAWI_WORK/loader" || return 1
   "$MODDIR/bin/extractfv" -o "$HAWI_WORK/loader" "$hawi_input" || return 1
+  hawi_trace "Extracted LinuxLoader.efi: bytes=$(stat -c %s "$HAWI_WORK/loader/LinuxLoader.efi"), sha256=$(hawi_hash "$HAWI_WORK/loader/LinuxLoader.efi")"
   "$MODDIR/bin/patch_abl" "$HAWI_WORK/loader/LinuxLoader.efi" "$HAWI_WORK/efisp/boot.efi" || return 1
+  hawi_trace "Patched boot.efi: bytes=$(stat -c %s "$HAWI_WORK/efisp/boot.efi"), sha256=$(hawi_hash "$HAWI_WORK/efisp/boot.efi")"
   rm -rf "$HAWI_WORK/loader"
 }
 hawi_write_entry() (
   node=$(hawi_node "uefisecapp$1") || exit 1
   current=$(hawi_hash "$node")
   [ "$current" = "$HAWI_ENTRY_BEFORE" ] || hawi_error 'Target changed during preparation' || exit 1
-  [ "$current" != "$(hawi_hash "$HAWI_WORK/uefisecapp.img")" ] || exit 0
+  [ "$current" != "$(hawi_hash "$HAWI_WORK/uefisecapp.img")" ] || { hawi_trace "UefiSecApp already patched: $node"; exit 0; }
+  hawi_trace "Writing UefiSecApp: $node"
   original_ro=$(blockdev --getro "$node") || exit 1
   case "$original_ro" in 0 | 1) ;; *) exit 1 ;; esac
   trap 'if [ "$original_ro" = 1 ]; then blockdev --setro "$node" || exit 1; fi' EXIT
   blockdev --setrw "$node" && dd if="$HAWI_WORK/uefisecapp.img" of="$node" bs=4M conv=fsync >/dev/null 2>&1 && sync || exit 1
-  [ "$(hawi_hash "$node")" = "$(hawi_hash "$HAWI_WORK/uefisecapp.img")" ] || hawi_error 'Entry readback mismatch'
+  [ "$(hawi_hash "$node")" = "$(hawi_hash "$HAWI_WORK/uefisecapp.img")" ] || { hawi_error 'Entry readback mismatch'; exit 1; }
+  hawi_trace "Partition readback verified: $node, sha256=$(hawi_hash "$node")"
 )
 hawi_apply_files() {
   hawi_menu_mounted && hawi_menu_check_geometry || return 1
   for hawi_file in BOOTENTRIES MENU.ID settings.fat boot.efi tools/ENTRIES tools/RebootTools.efi tools/BLTools.efi tools/ArbTools.efi; do
     [ -f "$HAWI_WORK/efisp/$hawi_file" ] || continue
     if [ "$hawi_file" = boot.efi ] && [ -f "$HAWI_DEST/boot.efi" ]; then
+      hawi_trace "Backing up boot.efi: sha256=$(hawi_hash "$HAWI_DEST/boot.efi")"
       mv -f "$HAWI_DEST/boot.efi" "$HAWI_DEST/boot_backup.efi" || return 1
       if ! hawi_put "$HAWI_WORK/efisp/boot.efi" "$HAWI_DEST/boot.efi"; then
         if ! mv -f "$HAWI_DEST/boot_backup.efi" "$HAWI_DEST/boot.efi"; then
@@ -189,6 +202,7 @@ hawi_run() (
   hawi_action=$1 hawi_target=$2
   case "$hawi_target" in _a | _b) ;; *) exit 1 ;; esac
   case "$hawi_action" in install | ota | entry | debug | debug-entry | menu) ;; *) exit 1 ;; esac
+  hawi_trace "Operation: $hawi_action, target=$hawi_target"
   hawi_preflight || exit 1
   if [ "$hawi_action" = entry ] && [ ! -s "$HAWI_MENU/EFI/Boot/bds.efi" ]; then
     hawi_error 'Update qmcs before writing the renamed entry'
@@ -375,6 +389,7 @@ run_quiet() (
   : >"$COMMAND_LOG"
   "$@" >"$COMMAND_LOG" 2>&1
   _quiet_result=$?
+  [ ! -s "$COMMAND_LOG" ] || cat "$COMMAND_LOG" >>"$LOG_FILE"
   if [ "$_quiet_result" -ne 0 ]; then
     log_failure_reason "$_quiet_failure" "$COMMAND_LOG"
   fi

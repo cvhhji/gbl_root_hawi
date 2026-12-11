@@ -77,7 +77,7 @@ int32_t patch_abl_bootstate(char* buffer, int32_t size,
     }
     return patched_count;
 }
-// track_forward_patch_strb callback example: patch STRB to STR, so we can use the same register for 64-bit value instead of 8-bit, which is more likely to be used in real code and easier to track back to source.
+
 int32_t patch_strb_to_str_forward_callback(char* buffer, int32_t size, int32_t off, DecodedInst d, int32_t anchor_offset) {
     if (d.type == INST_STRB_IMM || d.type == INST_STRB_POST || d.type == INST_STRB_PRE) {
         if (off > anchor_offset) {
@@ -106,7 +106,7 @@ static int32_t track_forward_patch_strb(char* buffer, int32_t size, int32_t ldrb
                                       int8_t src_reg, int32_t anchor_off) {
     return track_forward(buffer, size, ldrb_off, src_reg, anchor_off, patch_strb_to_str_forward_callback);
 }
-//
+
 int32_t source_callback(char* buffer, int32_t size, int32_t now_offset, int8_t current_target, int32_t anchor_offset) {
     printf("  Before: %02X %02X %02X %02X\n",
         (uint8_t)buffer[now_offset], (uint8_t)buffer[now_offset+1],
@@ -144,7 +144,6 @@ int32_t patch_adrl_unlocked_to_locked(char* buffer, int32_t size, uint64_t load_
 
         if (b0.type != INST_ADRP || b1.type != INST_ADD_X_IMM) continue;
         if (b1.rt != b0.rt || b1.rn != b0.rt) continue;
-
 
         uint8_t xa = a0.rt, xb = b0.rt;
         if (xa == xb) continue;
@@ -206,12 +205,12 @@ bool PatchBuffer(char* data, int32_t size) {
     if (patched_adrl == 0){
         printf("Warning: ADRL triple not found, skipping\n");
         if (gbl_patch == 1) return false;
-        // not critical, continue with other patches
+
     }
 
     if(patched_adrl > 1){
         printf("Warning: Multiple ADRL triples patched (%d), verify if all are correct\n", patched_adrl);
-        return false; //cr
+        return false;
     }
     int32_t offset = -1;
     int8_t lock_register_num = -1;
@@ -234,22 +233,21 @@ bool PatchBuffer(char* data, int32_t size) {
                (int)lock_register_num);
         if (gbl_patch == 1) return false;
     }
-    printf("Global variable offset (for warning patch): 0x%X\n", global_var_offset);
-    // ===================== 启用去黄字补丁 =====================
+    printf("Lock-state member offset: 0x%X\n", global_var_offset);
 
-
-    //oplus
-    if (!patch_warning(data, size, global_var_offset)) {
+    if (find_warning_offset(data, size, 0) < 0) {
+        printf("OPlus warning feature absent; skipped\n");
+    } else if (!patch_warning(data, size, global_var_offset)) {
         printf("OPlus Warning: patch_warning failed\n");
         if (gbl_patch == 1) return false;
     }
 
-    //force enable fastboot for unofficially unlock
-    if (!patch_fastboot(data, size, global_var_offset)) {
+    if (find_fastbootcheck_offset(data, size) == -1) {
+        printf("OPlus fastboot feature absent; skipped\n");
+    } else if (!patch_fastboot(data, size, global_var_offset)) {
         printf("OPlus Warning: patch_fastboot failed\n");
         if (gbl_patch == 1) return false;
     }
-    // ==========================================================
 
     return 1;
 }

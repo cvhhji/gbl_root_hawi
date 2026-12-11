@@ -173,9 +173,6 @@ else
   ui_print "$T_OPT_SKIP"
 fi
 
-if grep -q ' /mnt/vendor/persist ' /proc/mounts && [ -s /mnt/vendor/persist/efisp/boot.efi ]; then
-  ui_print "Existing boot.efi detected; keeping installed boot components"
-else
 ui_print ""
 ui_print "$T_MENU"
 ui_print "$T_CHOICE"
@@ -192,7 +189,6 @@ else
   ui_print "$T_UPDATE"
 fi
 
-fi
 
 if grep -q ' /mnt/vendor/persist ' /proc/mounts && [ -s /mnt/vendor/persist/efisp/boot.efi ]; then
   settings=/mnt/vendor/persist/efisp/settings.fat
