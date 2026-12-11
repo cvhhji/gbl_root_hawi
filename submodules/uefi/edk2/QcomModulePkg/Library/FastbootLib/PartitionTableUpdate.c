@@ -570,6 +570,65 @@ PartitionHandleLun (IN EFI_HANDLE Handle)
   return NO_LUN;
 }
 
+STATIC EFI_STATUS
+ResolveLegacyUfsLuns (IN CONST HandleInfo *Selected, IN UINTN SelectedCount,
+                      IN OUT INT32 *Luns)
+{
+  EFI_GUID LunGuids[] = {
+      gEfiUfsLU0Guid, gEfiUfsLU1Guid, gEfiUfsLU2Guid, gEfiUfsLU3Guid,
+      gEfiUfsLU4Guid, gEfiUfsLU5Guid, gEfiUfsLU6Guid, gEfiUfsLU7Guid,
+  };
+  PartiSelectFilter Filter;
+  HandleInfo *Handles;
+  UINT32 Count;
+  UINTN Lun;
+  UINTN Index;
+  UINTN Match;
+  EFI_STATUS Status = EFI_NOT_FOUND;
+
+  Handles = AllocateZeroPool (MAX_NUM_PARTITIONS * sizeof (*Handles));
+  if (Handles == NULL) {
+    return EFI_OUT_OF_RESOURCES;
+  }
+  ZeroMem (&Filter, sizeof (Filter));
+  for (Lun = 0; Lun < ARRAY_SIZE (LunGuids); Lun++) {
+    Count = MAX_NUM_PARTITIONS;
+    Filter.RootDeviceType = &LunGuids[Lun];
+    Status = GetBlkIOHandles (BLK_IO_SEL_MATCH_ROOT_DEVICE, &Filter,
+                              Handles, &Count);
+    if (EFI_ERROR (Status)) {
+      continue;
+    }
+    if (Count > MAX_NUM_PARTITIONS) {
+      Status = EFI_BUFFER_TOO_SMALL;
+      goto Exit;
+    }
+    for (Index = 0; Index < Count; Index++) {
+      for (Match = 0; Match < SelectedCount; Match++) {
+        if (Handles[Index].Handle != Selected[Match].Handle) {
+          continue;
+        }
+        if (Luns[Match] != NO_LUN && Luns[Match] != (INT32)Lun) {
+          Status = EFI_NO_MAPPING;
+          goto Exit;
+        }
+        Luns[Match] = (INT32)Lun;
+      }
+    }
+  }
+  for (Index = 0; Index < SelectedCount; Index++) {
+    if (Luns[Index] == NO_LUN) {
+      Status = EFI_NOT_FOUND;
+      goto Exit;
+    }
+  }
+  Status = EFI_SUCCESS;
+
+Exit:
+  FreePool (Handles);
+  return Status;
+}
+
 EFI_STATUS
 EnumeratePartitions (VOID)
 {
@@ -585,6 +644,7 @@ EnumeratePartitions (VOID)
   EFI_PARTITION_ENTRY Entry;
   EFI_STATUS Status;
   BOOLEAN HasUnknownLun = FALSE;
+  BOOLEAN UsedLegacyUfs = FALSE;
 
   MaxLuns = 0;
   PartitionCount = 0;
@@ -627,6 +687,12 @@ EnumeratePartitions (VOID)
     Status = EFI_NOT_FOUND;
     goto Exit;
   }
+  if (HasUnknownLun) {
+    UsedLegacyUfs = TRUE;
+    Status = ResolveLegacyUfsLuns (Selected, SelectedCount, Luns);
+    HasUnknownLun = EFI_ERROR (Status);
+    DEBUG ((EFI_D_INFO, "Partitions: legacy UFS mapping status %r\n", Status));
+  }
   GenericEnumeration = HasUnknownLun;
   for (Index = 0; Index < SelectedCount; Index++) {
     Lun = HasUnknownLun ? 0 : (UINTN)Luns[Index];
@@ -637,8 +703,8 @@ EnumeratePartitions (VOID)
     }
   }
   Status = EFI_SUCCESS;
-  DEBUG ((EFI_D_INFO, "Partitions: one scan, %u named partitions, generic=%u\n",
-          (UINT32)SelectedCount, GenericEnumeration));
+  DEBUG ((EFI_D_INFO, "Partitions: %u named partitions, generic=%u, legacy-ufs=%u\n",
+          (UINT32)SelectedCount, GenericEnumeration, UsedLegacyUfs));
 
 Exit:
   FreePool (Selected);
