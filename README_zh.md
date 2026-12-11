@@ -51,7 +51,7 @@ Windows 双击 `build.bat`；Linux 运行 `bash build.sh`；Android 用支持脚
 
 first-stage 修补 `init_boot` 中 Android 首次挂载阶段的校验，使修改过、受校验的分区也能挂载。支持官方 `init` 和 root 保存的 `init.real`，保留其余 ramdisk。vendor_boot 修补用于处理 `oplus_secure_guard_new`，**仅限一加设备使用**。两项均可单独选择。
 
-OTA 安装完成、重启前，处理另一槽自身的 UefiSecApp，并从目标槽 android_esp 更新 `boot.efi`。当前 A 对应目标 B，当前 B 对应目标 A。“更新 qmcs”默认开启；first-stage、vendor_boot 按本次需要勾选。Hawi 模块没有 OTA 重复处理标记，应用保留自己的 OTA 判断。见 [OTA 更新](https://github.com/cvhhji/gbl_root_hawi/wiki/OTA)。
+OTA 安装完成、重启前，处理另一槽自身的 UefiSecApp，并从目标槽 android_esp 更新 `boot.efi`。当前 A 对应目标 B，当前 B 对应目标 A。“更新 qmcs”默认开启；first-stage、vendor_boot 按本次需要勾选。Hawi 的模块和应用均可重新执行，写入后读回校验。见 [OTA 更新](https://github.com/cvhhji/gbl_root_hawi/wiki/OTA)。
 
 模块不保存分区镜像备份。EFI Manager 可在设置中开启备份，默认关闭，开启后导出到下载目录。
 

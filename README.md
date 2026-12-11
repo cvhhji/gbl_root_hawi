@@ -51,7 +51,7 @@ Patched `uefisecapp.img` and `qmcs.img` go to the toolkit root; `boot.efi` goes 
 
 The first-stage patch changes initial mount verification in `init_boot`, allowing modified checked partitions to be mounted. It supports stock `init` and root's saved `init.real`, preserving the rest of the ramdisk. The vendor_boot patch changes how `oplus_secure_guard_new` is loaded and is **for OnePlus devices only**. Both patches are optional.
 
-After an OTA and before rebooting, patch the other slot's own UefiSecApp and refresh `boot.efi` from its android_esp. Slot A targets B; B targets A. Update qmcs is enabled by default. Select first-stage and vendor_boot if needed for the new firmware. The Hawi module has no repeated-OTA marker; the app maintains its own OTA state. See [OTA](https://github.com/cvhhji/gbl_root_hawi/wiki/OTA).
+After an OTA and before rebooting, patch the other slot's own UefiSecApp and refresh `boot.efi` from its android_esp. Slot A targets B; B targets A. Update qmcs is enabled by default. Select first-stage and vendor_boot if needed for the new firmware. Both the module and app can repeat the operation and verify each write by readback. See [OTA](https://github.com/cvhhji/gbl_root_hawi/wiki/OTA).
 
 The module does not retain partition-image backups. EFI Manager can export backups to Downloads when its optional switch is enabled; it is off by default.
 

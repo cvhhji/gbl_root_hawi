@@ -1,5 +1,6 @@
-# 伪回锁 1.1.7
+# 伪回锁 1.1.16
 
-- 按骁龙 8 Elite Gen 6（SM8950）和骁龙 8 Elite Extreme Gen 6（SM8975）识别芯片平台，不限制设备型号。
-- 安装提示改为“请尽量解锁设备 BL 使用”，同步中英文平台介绍。
-- 保留镜像兼容性、当前槽位、qmcs 挂载及文件系统布局检查。
+- 分区和文件每次都执行写入，保留 UefiSecApp 和启动文件的读回核对。
+- Hawi 的模块和应用均可重新执行 OTA 后处理，应用移除旧的重复限制。
+- BDS 写入 qmcs 目录，boot.efi 来自目标槽 android_esp；修补目标槽自身的 UefiSecApp。
+- 保留 first-stage、仅限一加的 vendor_boot 修补和三个启动工具。
