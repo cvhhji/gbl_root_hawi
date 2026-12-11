@@ -86,7 +86,6 @@ hawi_preflight() {
 hawi_put() (
   source=$1 destination=$2 mode=${3:-0644}
   [ -f "$source" ] && [ ! -L "$destination" ] || exit 1
-  if [ -f "$destination" ] && [ "$(hawi_hash "$source")" = "$(hawi_hash "$destination")" ]; then hawi_trace "Already current: $destination"; exit 0; fi
   hawi_trace "Deploy: $destination, source_sha256=$(hawi_hash "$source")"
   mkdir -p "${destination%/*}" || exit 1
   stage="$destination.hawi-new-$$"
@@ -151,7 +150,6 @@ hawi_write_entry() (
   node=$(hawi_node "uefisecapp$1") || exit 1
   current=$(hawi_hash "$node")
   [ "$current" = "$HAWI_ENTRY_BEFORE" ] || hawi_error 'Target changed during preparation' || exit 1
-  [ "$current" != "$(hawi_hash "$HAWI_WORK/uefisecapp.img")" ] || { hawi_trace "UefiSecApp already patched: $node"; exit 0; }
   hawi_trace "Writing UefiSecApp: $node"
   original_ro=$(blockdev --getro "$node") || exit 1
   case "$original_ro" in 0 | 1) ;; *) exit 1 ;; esac
