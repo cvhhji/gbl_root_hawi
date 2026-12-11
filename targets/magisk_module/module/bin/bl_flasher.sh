@@ -264,15 +264,16 @@ if [ "$LANG" = "zh" ]; then
   TEXT_IDLE="等待操作"
   TEXT_NO_SLOT="无法识别当前槽位"
   TEXT_CURRENT_SLOT_LABEL="当前槽位"
+  TEXT_TARGET_SLOT_LABEL="目标槽位"
   TEXT_FLASHING="正在处理，目标槽位"
-  TEXT_PATCH_ONLY="正在处理入口镜像"
+  TEXT_PATCH_ONLY="正在修补目标槽 UefiSecApp"
   TEXT_DEBUG_MODE="正在生成预览文件"
   TEXT_DEBUG_DONE="文件已生成，保存在模块 tmp"
   TEXT_PATCH_FAILED="补丁应用失败"
   TEXT_UPDATING_BDS_TOOLS="正在更新菜单"
-  TEXT_BDS_TOOLS_OK="菜单更新完成"
+  TEXT_BDS_TOOLS_OK="BDS 已写入 qmcs 目录，efisp 工具已更新"
   TEXT_SET_RW_FAILED="分区设置可写失败"
-  TEXT_ALL_OK="处理完成"
+  TEXT_ALL_OK="Hawi 修补与读回校验完成"
   TEXT_BUSY="任务正在运行"
   TEXT_LOG_CLEARED="日志已清空"
   TEXT_PATCH_START="分区修补任务运行中"
@@ -290,15 +291,16 @@ else
   TEXT_IDLE="Waiting"
   TEXT_NO_SLOT="Cannot detect current slot"
   TEXT_CURRENT_SLOT_LABEL="Current slot"
+  TEXT_TARGET_SLOT_LABEL="Target slot"
   TEXT_FLASHING="Working on slot"
-  TEXT_PATCH_ONLY="Processing entry image"
+  TEXT_PATCH_ONLY="Patching target-slot UefiSecApp"
   TEXT_DEBUG_MODE="Preparing preview files"
   TEXT_DEBUG_DONE="Debug task completed"
   TEXT_PATCH_FAILED="Patch failed"
   TEXT_UPDATING_BDS_TOOLS="Updating menu"
-  TEXT_BDS_TOOLS_OK="Menu updated"
+  TEXT_BDS_TOOLS_OK="BDS written to the qmcs directory; efisp tools updated"
   TEXT_SET_RW_FAILED="setrw failed"
-  TEXT_ALL_OK="Completed"
+  TEXT_ALL_OK="Hawi patching and readback verification completed"
   TEXT_BUSY="Task running"
   TEXT_LOG_CLEARED="Log cleared"
   TEXT_PATCH_START="Partition patch task running"
@@ -632,11 +634,11 @@ set_language() {
   case "$1" in
   zh)
     _language_name="伪回锁"
-    _language_description="自动刷新bl相关分区到非活动槽位"
+    _language_description="修补目标槽 UefiSecApp，更新 qmcs 菜单和 persist/efisp 启动文件"
     ;;
   en)
     _language_name="伪回锁"
-    _language_description="Automatically flash BL-related partitions to inactive slot"
+    _language_description="Patch target-slot UefiSecApp and update the qmcs menu and persist/efisp boot files"
     ;;
   *) return 1 ;;
   esac
@@ -716,7 +718,7 @@ run_flash() {
   elif [ "$operation" = menu ]; then
     write_state success "$TEXT_BDS_TOOLS_OK"
   else
-    write_state success "$TEXT_ALL_OK"
+    write_state success "$TEXT_ALL_OK ($TEXT_TARGET_SLOT_LABEL: $target_slot)"
   fi
 }
 

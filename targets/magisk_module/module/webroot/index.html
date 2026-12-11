@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title id="pageTitle">伪回锁 - BL Flasher</title>
+  <title id="pageTitle">伪回锁 - Hawi</title>
   <style id="lightThemeStyle">
 :root {
   color-scheme: light;
@@ -1139,7 +1139,6 @@ function ksuModuleInfo() {
   return { moduleDir: "/data/adb/modules/gbl_root_hawi" };
 }
 
-const IMAGE_NAMES = ["uefisecapp"];
 
 const state = {
   confirmStep: 0,
@@ -1163,12 +1162,12 @@ const state = {
 
 const i18n = {
   zh: {
-    pageTitle: "伪回锁 - BL Flasher",
+    pageTitle: "伪回锁 - Hawi",
     ksuWebUI: "KernelSU Module WebUI",
     missingBridge: "缺少 WebUI 命令接口",
     invalidModuleInfo: "模块目录无效",
     invalidInitialStatus: "无法读取有效的模块状态与槽位",
-    heroDesc: "自动识别当前活动槽位，修补并写入目标槽位的 UefiSecApp；启用“更新 qmcs”后，同时更新 BDS、Android 启动文件和设备工具。",
+    heroDesc: "Hawi：修补目标槽自身的 UefiSecApp；启用“更新 qmcs”后，将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi），并从该槽 android_esp 生成 boot.efi，与工具一起更新到 persist/efisp。",
     slotStatus: "槽位状态",
     refresh: "刷新",
     languageSwitch: "English",
@@ -1180,29 +1179,29 @@ const i18n = {
     languageChangeFailed: "语言切换失败",
     currentSlot: "当前槽位",
     targetSlot: "目标槽位",
-    imageCount: "镜像数量",
+    imageCount: "处理项",
     taskStatus: "任务状态",
-    flash: "刷写到另一槽位",
+    flash: "修补另一槽位",
     bdsTools: "仅更新BDS和工具",
     patchPart: "修补当前槽位",
     confirmBdsTools: "确认更新 BDS/Tools",
     confirmPatchPart: "确认修补分区",
-    modalBdsStep1: "更新启动菜单和工具，保留已有设置。",
+    modalBdsStep1: "将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi），将工具更新到 persist/efisp/tools，保留已有 boot.efi 和设置。",
     modalBdsStep2: "确认后开始更新。",
-    modalPatchStep1: (slot, qmcs, patches, debug) => `当前槽位 ${slot}：${qmcs ? `修补 uefisecapp${slot}，从 android_esp${slot} 更新启动文件，并更新 qmcs 和 efisp${patches ? "，同时修补 " + patches : ""}` : "修补 " + (patches || "未选择分区")}。${debug ? "调试模式只生成文件，不写入分区。" : ""}`,
+    modalPatchStep1: (slot, qmcs, patches, debug) => `当前槽位 ${slot}：${qmcs ? `修补本槽 uefisecapp${slot}，从 android_esp${slot} 生成 boot.efi 放入 persist/efisp，并将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi）${patches ? "，同时修补 " + patches : ""}` : "修补 " + (patches || "未选择分区")}。${debug ? "调试模式只生成文件，不写入分区。" : ""}`,
     modalPatchStep2: "第二次确认：修补分区属于高风险操作，错误会导致系统无法启动，确认后立即执行。",
     toastStartBdsTools: "BDS/Tools 更新任务已启动",
-    toastBdsToolsDone: "BDS/Tools 更新任务运行成功",
+    toastBdsToolsDone: "BDS 已写入 qmcs 目录，工具已更新",
     clearLog: "清空日志",
-    updateQmcs: "更新 qmcs（默认开启）",
+    updateQmcs: "更新qmcs(默认开启)",
     debugMode: "调试模式（仅生成文件，不写入分区）",
     lblPatchFirstStage: "修补 first-stage（init_boot）",
     lblPatchVendorBoot: "修补 vendor_boot 分区",
     warning: "刷写对象是 bootloader 相关分区，风险较高。开始前请确认镜像与机型严格匹配。",
-    imageMap: "镜像映射",
-    partition: "分区名",
-    source: "源分区（目标槽位）",
-    target: "目标分区",
+    imageMap: "另一槽处理清单",
+    partition: "处理项",
+    source: "输入",
+    target: "输出",
     action: "操作",
     waiting: "等待读取模块状态",
     log: "实时日志",
@@ -1224,20 +1223,30 @@ const i18n = {
     toastBlDone: "部分操作未完成，请查看日志",
     toastFailed: "任务执行失败",
     toastStartError: "任务启动失败",
-    statusIdle: "状态: idle",
-    statusRunning: "状态: running",
-    statusSuccess: "状态: success",
-    statusWarning: "状态: warning",
-    statusError: "状态: error",
+    statusIdle: "等待操作",
+    statusRunning: "运行中",
+    statusSuccess: "已完成",
+    statusWarning: "部分失败",
+    statusError: "失败",
     toastLogBusy: "任务运行中，暂时不能清空日志",
     toastLogCleared: "日志已清空",
-    modalStep1Debug: "调试模式：将执行所有处理流程但不刷写分区，生成的文件保存在 tmp 目录。",
+    modalStep1Debug: "调试模式：仅生成处理清单中的文件，跳过 vendor_boot，不刷写分区。结果保存在模块 tmp 目录。",
     modalStep1Normal: (slot) => `修补并写入目标槽位 ${slot} 的 uefisecapp`,
     modalStep2: "第二次确认: 这是高风险写入操作，错误操作可能导致目标槽位无法启动。确认后将立即开始。",
-    withQmcs: "，并更新 qmcs。",
+    withQmcs: "，从该槽 android_esp 更新 persist/efisp/boot.efi，并将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi）。",
     noQmcs: "，不更新 qmcs。",
     withPatch: (name) => `，同步对目标槽位执行 ${name} 修补`,
     confirmSlot: "请确认槽位无误。",
+    toolsFiles: "工具与菜单配置",
+    bundledTools: "模块内置工具与配置",
+    bundledBds: "模块内置 BDS",
+    updateFiles: "更新文件",
+    writeDirectory: "写入目录",
+    generateFile: "生成文件",
+    patchImage: "修补并写入",
+    writeRaw: "写入分区",
+    skipDebug: "调试模式跳过",
+    noActions: "未选择处理项",
     taskRunning:"任务运行中",
     waitOperate:"等待操作",
     copyPart:"修补并写入",
@@ -1245,12 +1254,12 @@ const i18n = {
     startFail:"启动失败"
   },
   en: {
-    pageTitle: "Fake Lock - BL Flasher",
+    pageTitle: "Fake Lock - Hawi",
     ksuWebUI: "KernelSU Module WebUI",
     missingBridge: "WebUI command interface is missing",
     invalidModuleInfo: "Invalid module directory",
     invalidInitialStatus: "Cannot read valid module status and slots",
-    heroDesc: "Detect the active slot and patch the target slot's UefiSecApp. Enable Update qmcs to also update BDS, the Android loader and device tools.",
+    heroDesc: "Hawi: patch the target slot’s own UefiSecApp. With Update qmcs enabled, write BDS to the qmcs directory (qmcs/EFI/Boot/bds.efi) and generate boot.efi from that slot’s android_esp; boot files and tools go in persist/efisp.",
     slotStatus: "Slot Status",
     refresh: "Refresh",
     languageSwitch: "中文",
@@ -1262,29 +1271,29 @@ const i18n = {
     languageChangeFailed: "Language switch failed",
     currentSlot: "Current Slot",
     targetSlot: "Target Slot",
-    imageCount: "Image Count",
+    imageCount: "Operations",
     taskStatus: "Task Status",
-    flash: "Flash To Other Slot",
+    flash: "Patch Other Slot",
     bdsTools: "Update BDS & Tools Only",
     patchPart: "Patch Current Slot",
     confirmBdsTools: "Confirm BDS/Tools Update",
     confirmPatchPart: "Confirm Partition Patch",
-    modalBdsStep1: "Update the boot menu and tools, keeping your settings.",
+    modalBdsStep1: "Write BDS to the qmcs directory (qmcs/EFI/Boot/bds.efi) and update tools in persist/efisp/tools. Keep boot.efi and existing settings.",
     modalBdsStep2: "The update starts after confirmation.",
-    modalPatchStep1: (slot, qmcs, patches, debug) => `Current slot ${slot}: ${qmcs ? `patch uefisecapp${slot}, refresh boot files from android_esp${slot}, and update qmcs and efisp${patches ? ", also patch " + patches : ""}` : "patch " + (patches || "no partition selected")}. ${debug ? "Debug mode generates files without writing partitions." : ""}`,
+    modalPatchStep1: (slot, qmcs, patches, debug) => `Current slot ${slot}: ${qmcs ? `patch this slot’s uefisecapp${slot}, generate boot.efi from android_esp${slot} in persist/efisp, and write BDS to the qmcs directory (qmcs/EFI/Boot/bds.efi)${patches ? ", also patch " + patches : ""}` : "patch " + (patches || "no partition selected")}. ${debug ? "Debug mode generates files without writing partitions." : ""}`,
     modalPatchStep2: "2nd Confirm: Partition patching is high-risk, bad patch may cause boot failure. Start immediately after confirm.",
     toastStartBdsTools: "BDS/Tools update started",
-    toastBdsToolsDone: "BDS/Tools update task succeeded",
+    toastBdsToolsDone: "BDS written to the qmcs directory; tools updated",
     clearLog: "Clear Log",
     updateQmcs: "Update qmcs (on by default)",
     debugMode: "Debug Mode (prepare files only, no partition writes)",
     lblPatchFirstStage: "Patch first-stage (init_boot)",
     lblPatchVendorBoot: "Patch vendor_boot partition",
     warning: "Flashing bootloader partitions is high risk. Verify images match your device before starting.",
-    imageMap: "Image Mapping",
-    partition: "Partition",
-    source: "Source partition (target slot)",
-    target: "Target",
+    imageMap: "Other-slot operation list",
+    partition: "Item",
+    source: "Input",
+    target: "Output",
     action: "Action",
     waiting: "Waiting for module status",
     log: "Live Log",
@@ -1313,13 +1322,23 @@ const i18n = {
     toastStartError: "Failed to start task",
     toastLogBusy: "Cannot clear log while task is running",
     toastLogCleared: "Log cleared",
-    modalStep1Debug: "Debug Mode: All processes run without flashing partitions. Files saved to tmp directory.",
+    modalStep1Debug: "Debug mode: generate the listed files and skip vendor_boot without writing partitions. Results are saved in the module tmp directory.",
     modalStep1Normal: (slot) => `Patch and flash uefisecapp in target slot ${slot}`,
     modalStep2: "2nd Confirm: This is a high-risk write operation. Wrong action may brick the target slot. Flash will start immediately after confirm.",
-    withQmcs: ", and update qmcs.",
+    withQmcs: ", generate persist/efisp/boot.efi from that slot’s android_esp, and write BDS to the qmcs directory (qmcs/EFI/Boot/bds.efi).",
     noQmcs: ", qmcs not updated.",
     withPatch: (name) => `, apply ${name} patch to target slot`,
     confirmSlot: "Please confirm slot is correct.",
+    toolsFiles: "Tools and menu configuration",
+    bundledTools: "Bundled tools and configuration",
+    bundledBds: "Bundled BDS",
+    updateFiles: "Update files",
+    writeDirectory: "Write to directory",
+    generateFile: "Generate file",
+    patchImage: "Patch and write",
+    writeRaw: "Write partition",
+    skipDebug: "Skipped in debug mode",
+    noActions: "No operations selected",
     taskRunning:"Task Running",
     waitOperate:"Waiting",
     copyPart:"Patch and flash",
@@ -1480,15 +1499,27 @@ function escapeHtml(str) {
 function renderTable(currentSlot, targetSlot) {
   const t = i18n[state.lang];
   if (currentSlot === "-" || targetSlot === "-") {
+    elements.imageCount.textContent = "0";
     elements.imageTableBody.innerHTML = `<tr><td colspan="4" class="empty-row">${t.waiting}</td></tr>`;
     return;
   }
-  elements.imageTableBody.innerHTML = IMAGE_NAMES.map(name => {
-    const suffix = targetSlot;
-    const src = `/dev/block/by-name/${name}${suffix}`;
-    const dst = `${name}${suffix}`;
-    return `<tr><td>${escapeHtml(name)}</td><td class="caption">${escapeHtml(src)}</td><td>${escapeHtml(dst)}</td><td><span class="status-pill ok">${t.copyPart}</span></td></tr>`;
-  }).join("");
+  const debug = elements.debugModeCheckbox.checked;
+  const rows = [];
+  const node = name => `/dev/block/by-name/${name}${targetSlot}`;
+  const resultRoot = debug ? `${state.moduleDir}/tmp/efisp` : "/mnt/vendor/persist/efisp";
+  rows.push(["UefiSecApp", node("uefisecapp"), debug ? `${state.moduleDir}/tmp/uefisecapp.img` : node("uefisecapp"), debug ? t.generateFile : t.patchImage]);
+  if (elements.updateQmcsCheckbox.checked) {
+    rows.push(["boot.efi", node("android_esp"), `${resultRoot}/boot.efi`, t.generateFile]);
+    rows.push([t.toolsFiles, t.bundledTools, `${resultRoot}/`, t.updateFiles]);
+    if (!debug) rows.push(["BDS", t.bundledBds, "/mnt/vendor/qmcs/EFI/Boot/bds.efi", t.writeDirectory]);
+  }
+  for (const [name, selected] of [["init_boot", elements.patchFirstStageCheckbox.checked], ["vendor_boot", elements.patchVendorBootCheckbox.checked]]) {
+    if (!selected) continue;
+    const destination = debug ? (name === "init_boot" ? `${state.moduleDir}/tmp/first_stage${targetSlot}.img` : t.skipDebug) : node(name);
+    rows.push([name, node(name), destination, debug ? (name === "vendor_boot" ? t.skipDebug : t.generateFile) : t.patchImage]);
+  }
+  elements.imageCount.textContent = String(rows.length);
+  elements.imageTableBody.innerHTML = rows.length ? rows.map(row => `<tr>${row.map(value => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="4" class="empty-row">${t.noActions}</td></tr>`;
 }
 
 function localizedTaskMessage(status) {
@@ -1506,13 +1537,13 @@ function localizedTaskMessage(status) {
   if (status.RUNNING === "1") {
     if (/分区修补|partition patch/i.test(message)) return t.toastStartPatch + suffix;
     if (/调试|debug/i.test(message)) return t.toastStartDebug + suffix;
-    if (/bds/i.test(message)) return t.toastStartBdsTools;
+    if (/bds|qmcs|菜单|menu/i.test(message)) return t.toastStartBdsTools;
     return t.toastStartFlash + suffix;
   }
   if (status.STATE === "success") {
     if (/修补|patch/i.test(message)) return t.toastPatchDone + suffix;
     if (/调试|debug/i.test(message)) return t.toastDebugDone + suffix;
-    if (/bds/i.test(message)) return t.toastBdsToolsDone;
+    if (/bds|qmcs|菜单|menu/i.test(message)) return t.toastBdsToolsDone;
     return t.toastFlashDone + suffix;
   }
   if (status.STATE === "warning") return t.toastBlDone + suffix;
@@ -1546,7 +1577,6 @@ function renderStatus(status) {
   };
   elements.currentSlot.textContent = cur;
   elements.targetSlot.textContent = tar;
-  elements.imageCount.textContent = IMAGE_NAMES.length;
   elements.taskMessage.textContent = msg;
   elements.updatedAt.textContent = status.UPDATED_AT || "-";
   elements.stateChip.textContent = statusLabels[visibleState] || `${state.lang === "zh" ? "状态" : "Status"}: ${visibleState}`;
@@ -1578,7 +1608,7 @@ function notifyTaskFinished(stateStr) {
   if (stateStr === "success") {
     if (msg.includes("修补") || normalized.includes("patch")) notification = t.toastPatchDone;
     else if (msg.includes("调试") || normalized.includes("debug")) notification = t.toastDebugDone;
-    else if (normalized.includes("bds")) notification = t.toastBdsToolsDone;
+    else if (/bds|qmcs|菜单|menu/.test(normalized)) notification = t.toastBdsToolsDone;
     else notification = t.toastFlashDone;
   } else if (stateStr === "warning") notification = t.toastBlDone;
   else if (stateStr === "error") notification = t.toastFailed;
@@ -1918,6 +1948,9 @@ async function init() {
   elements.updateQmcsCheckbox.addEventListener("change", () => {
     if (state.status) renderStatus(state.status);
   });
+  elements.debugModeCheckbox.addEventListener("change", () => {
+    if (state.status) renderStatus(state.status);
+  });
   elements.clearLogButton.addEventListener("click", clearLog);
   elements.cancelConfirmButton.addEventListener("click", closeConfirmModal);
   elements.nextConfirmButton.addEventListener("click", handleConfirmProgress);
@@ -1936,9 +1969,9 @@ init();
   <header class="hero-card">
     <div>
       <p class="eyebrow" id="lblKsuWebUI">KernelSU Module WebUI</p>
-      <h1>BL Flasher</h1>
+      <h1>Hawi</h1>
       <p class="hero-copy" id="heroDesc">
-        自动识别当前活动槽位，修补并写入目标槽位的 UefiSecApp；启用“更新 qmcs”后，同时更新 BDS、Android 启动文件和设备工具。
+        Hawi：修补目标槽自身的 UefiSecApp；启用“更新 qmcs”后，将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi），并从该槽 android_esp 生成 boot.efi，与工具一起更新到 persist/efisp。
       </p>
     </div>
     <div class="hero-meta">
@@ -1972,7 +2005,7 @@ init();
           <strong class="stat-value" id="targetSlot">-</strong>
         </article>
         <article class="stat-card">
-          <span class="stat-label" id="lblImageCount">镜像数量</span>
+          <span class="stat-label" id="lblImageCount">处理项</span>
           <strong class="stat-value" id="imageCount">0</strong>
         </article>
         <article class="stat-card">
@@ -1982,7 +2015,7 @@ init();
       </div>
 
       <div class="action-strip">
-        <button class="primary-button" id="flashButton" type="button" data-i18n="flash" disabled>刷写到另一槽位</button>
+        <button class="primary-button" id="flashButton" type="button" data-i18n="flash" disabled>修补另一槽位</button>
         <button class="ghost-button" id="bdsToolsButton" type="button" data-i18n="bdsTools" disabled>仅更新BDS和工具</button>
         <button class="ghost-button" id="patchPartButton" type="button" data-i18n="patchPart" disabled>修补分区</button>
         <button class="ghost-button" id="clearLogButton" type="button" data-i18n="clearLog" disabled>清空日志</button>
@@ -1990,7 +2023,7 @@ init();
 
       <label class="option-check" for="updateQmcsCheckbox">
         <input id="updateQmcsCheckbox" type="checkbox" checked />
-        <span id="lblUpdateQmcs">更新 qmcs（默认开启）</span>
+        <span id="lblUpdateQmcs">更新qmcs(默认开启)</span>
       </label>
 
       <label class="option-check" for="debugModeCheckbox">
@@ -2015,16 +2048,16 @@ init();
 
     <section class="panel map-panel">
       <div class="panel-heading">
-        <h2 id="lblImageMap">镜像映射</h2>
+        <h2 id="lblImageMap">另一槽处理清单</h2>
         <span class="caption" id="updatedAt">尚未检测</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th id="tblPartition">分区名</th>
-              <th id="tblSource">源分区（目标槽位）</th>
-              <th id="tblTarget">目标分区</th>
+              <th id="tblPartition">处理项</th>
+              <th id="tblSource">输入</th>
+              <th id="tblTarget">输出</th>
               <th id="tblAction">操作</th>
             </tr>
           </thead>

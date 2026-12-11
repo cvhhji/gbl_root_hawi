@@ -3,4 +3,4 @@ name=伪回锁
 version=@VERSION@
 versionCode=@VERSION_CODE@
 author=zaomi
-description=自动刷新bl相关分区到非活动槽位
+description=修补目标槽 UefiSecApp，更新 qmcs 菜单和 persist/efisp 启动文件
