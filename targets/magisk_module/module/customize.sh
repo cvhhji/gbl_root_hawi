@@ -52,6 +52,9 @@ if [ "$LANG" = zh ]; then
   T_PERM="- 正在设置权限"
   T_REQUIREMENTS="确保你的内核没有 Baseband Guard，请尽量解锁设备 BL 使用"
   T_SOC="适用芯片平台：骁龙 8 Elite Gen 6 / 骁龙 8 Elite Extreme Gen 6"
+  T_FIRST_STAGE_ASK="是否修补 first-stage（init_boot）？"
+  T_FIRST_STAGE_RUN="- 正在修补当前槽位 first-stage..."
+  T_FIRST_STAGE_DONE="first-stage 修补完成"
   T_OPT_ASK="是否修补 vendor_boot 分区？"
   T_OPT_YES="音量上 = 启用修补"
   T_OPT_NO="音量下 = 跳过修补"
@@ -79,6 +82,9 @@ else
   T_PERM="- Setting permissions"
   T_REQUIREMENTS="Ensure your kernel has no Baseband Guard; use an unlocked bootloader whenever possible"
   T_SOC="Chipset platforms: Snapdragon 8 Elite Gen 6 / Snapdragon 8 Elite Extreme Gen 6"
+  T_FIRST_STAGE_ASK="Patch first-stage (init_boot)?"
+  T_FIRST_STAGE_RUN="- Patching first-stage in the current slot..."
+  T_FIRST_STAGE_DONE="First-stage patch completed"
   T_OPT_ASK="Patch the vendor_boot partition?"
   T_OPT_YES="Vol+ = Enable patch"
   T_OPT_NO="Vol- = Skip patch"
@@ -119,6 +125,30 @@ ui_print "$T_REQUIREMENTS"
 ui_print "$T_SOC"
 ui_print "$T_MENU"
 ui_print ""
+previous_module="/data/adb/modules/$KSU_MODULE"
+if [ "$previous_module" != "$MODPATH" ] && [ -d "$previous_module/backup" ]; then
+  [ ! -L "$previous_module/backup" ] && [ -z "$(find "$previous_module/backup" -type l)" ] || abort "Invalid backup directory"
+  cp -af "$previous_module/backup" "$MODPATH/" || abort "Cannot preserve first-stage backups"
+  set_perm_recursive "$MODPATH/backup" 0 0 0700 0600
+fi
+
+ui_print ""
+ui_print "$T_FIRST_STAGE_ASK"
+ui_print "$T_OPT_YES"
+ui_print "$T_OPT_NO"
+while true; do
+  first_stage_key=$(read_volume_key)
+  case "$first_stage_key" in
+  up)
+    ui_print "$T_FIRST_STAGE_RUN"
+    sh "$MODPATH/bin/bl_flasher.sh" patch first_stage=1 || abort "$T_PATCH_FAIL"
+    ui_print "$T_FIRST_STAGE_DONE"
+    break
+    ;;
+  down) break ;;
+  esac
+done
+
 ui_print "$T_OPT_ASK"
 ui_print "$T_OPT_YES"
 ui_print "$T_OPT_NO"

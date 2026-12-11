@@ -21,6 +21,8 @@ jobs:
         run: |
           bash -n targets/magisk_module/module/customize.sh
           bash -n targets/magisk_module/module/bin/bl_flasher.sh
+          bash -n targets/magisk_module/module/bin/first_stage.sh
+          bash -n submodules/magisk_tools/build_patch_tools.sh
       - name: Build BDS and EFI tools
         run: make -C submodules/uefi build tools
       - name: Build Linux toolkit

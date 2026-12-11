@@ -1189,13 +1189,14 @@ const i18n = {
     confirmPatchPart: "确认修补分区",
     modalBdsStep1: "更新启动菜单和工具，保留已有设置。",
     modalBdsStep2: "确认后开始更新。",
-    modalPatchStep1: (slot, qmcs, vendor, debug) => `当前槽位 ${slot}：${qmcs ? `修补 uefisecapp${slot}，从 android_esp${slot} 更新启动文件，并更新 qmcs 和 efisp` : "单独修补 vendor_boot"}${qmcs && vendor ? "，同时修补 vendor_boot" : ""}。${debug ? "调试模式只生成文件，不写入分区。" : ""}`,
+    modalPatchStep1: (slot, qmcs, patches, debug) => `当前槽位 ${slot}：${qmcs ? `修补 uefisecapp${slot}，从 android_esp${slot} 更新启动文件，并更新 qmcs 和 efisp${patches ? "，同时修补 " + patches : ""}` : "修补 " + (patches || "未选择分区")}。${debug ? "调试模式只生成文件，不写入分区。" : ""}`,
     modalPatchStep2: "第二次确认：修补分区属于高风险操作，错误会导致系统无法启动，确认后立即执行。",
     toastStartBdsTools: "BDS/Tools 更新任务已启动",
     toastBdsToolsDone: "BDS/Tools 更新任务运行成功",
     clearLog: "清空日志",
     updateQmcs: "更新 qmcs（默认开启）",
     debugMode: "调试模式（仅生成文件，不写入分区）",
+    lblPatchFirstStage: "修补 first-stage（init_boot）",
     lblPatchVendorBoot: "修补 vendor_boot 分区",
     warning: "刷写对象是 bootloader 相关分区，风险较高。开始前请确认镜像与机型严格匹配。",
     imageMap: "镜像映射",
@@ -1270,13 +1271,14 @@ const i18n = {
     confirmPatchPart: "Confirm Partition Patch",
     modalBdsStep1: "Update the boot menu and tools, keeping your settings.",
     modalBdsStep2: "The update starts after confirmation.",
-    modalPatchStep1: (slot, qmcs, vendor, debug) => `Current slot ${slot}: ${qmcs ? `patch uefisecapp${slot}, prepare boot files from android_esp${slot}, and update qmcs and efisp` : "patch vendor_boot only"}${qmcs && vendor ? ", including vendor_boot" : ""}.${debug ? " Debug mode prepares files without writing partitions." : ""}`,
+    modalPatchStep1: (slot, qmcs, patches, debug) => `Current slot ${slot}: ${qmcs ? `patch uefisecapp${slot}, refresh boot files from android_esp${slot}, and update qmcs and efisp${patches ? ", also patch " + patches : ""}` : "patch " + (patches || "no partition selected")}. ${debug ? "Debug mode generates files without writing partitions." : ""}`,
     modalPatchStep2: "2nd Confirm: Partition patching is high-risk, bad patch may cause boot failure. Start immediately after confirm.",
     toastStartBdsTools: "BDS/Tools update started",
     toastBdsToolsDone: "BDS/Tools update task succeeded",
     clearLog: "Clear Log",
     updateQmcs: "Update qmcs (on by default)",
     debugMode: "Debug Mode (prepare files only, no partition writes)",
+    lblPatchFirstStage: "Patch first-stage (init_boot)",
     lblPatchVendorBoot: "Patch vendor_boot partition",
     warning: "Flashing bootloader partitions is high risk. Verify images match your device before starting.",
     imageMap: "Image Mapping",
@@ -1350,6 +1352,7 @@ const elements = {
   cancelConfirmButton: document.getElementById("cancelConfirmButton"),
   updateQmcsCheckbox: document.getElementById("updateQmcsCheckbox"),
   debugModeCheckbox: document.getElementById("debugModeCheckbox"),
+  patchFirstStageCheckbox: document.getElementById("patchFirstStageCheckbox"),
   patchVendorBootCheckbox: document.getElementById("patchVendorBootCheckbox"),
   pageTitle: document.getElementById("pageTitle")
 };
@@ -1377,6 +1380,7 @@ function applyLanguage(lang) {
   setText("#lblTaskStatus", t.taskStatus);
   setText("#lblUpdateQmcs", t.updateQmcs);
   setText("#lblDebugMode", t.debugMode);
+  setText("#lblPatchFirstStage", t.lblPatchFirstStage);
   setText("#lblPatchVendorBoot", t.lblPatchVendorBoot);
   setText("#lblWarning", t.warning);
   setText("#lblImageMap", t.imageMap);
@@ -1660,14 +1664,17 @@ function closeConfirmModal() {
 
 function getPatchArgString() {
   const parts = [];
+  if (elements.patchFirstStageCheckbox.checked) parts.push("first_stage=1");
   if (elements.patchVendorBootCheckbox.checked) parts.push("vendor_boot=1");
   if (elements.debugModeCheckbox.checked) parts.push("debug=1");
   return parts.join(",");
 }
 
 function getSelectedPatchName() {
-  if (elements.patchVendorBootCheckbox.checked) return "vendor_boot";
-  return "";
+  const names = [];
+  if (elements.patchFirstStageCheckbox.checked) names.push("first-stage (init_boot)");
+  if (elements.patchVendorBootCheckbox.checked) names.push("vendor_boot");
+  return names.join(" + ");
 }
 
 function getCurrentPatchArgString() {
@@ -1684,7 +1691,7 @@ function openConfirmModal(action) {
     elements.nextConfirmButton.textContent = t.continue;
   } else if (action === "patch-part") {
     document.querySelector("#modalTitle").textContent = t.confirmPatchPart;
-    elements.confirmText.textContent = t.modalPatchStep1(state.status?.CURRENT_SLOT || "?", elements.updateQmcsCheckbox.checked, elements.patchVendorBootCheckbox.checked, elements.debugModeCheckbox.checked);
+    elements.confirmText.textContent = t.modalPatchStep1(state.status?.CURRENT_SLOT || "?", elements.updateQmcsCheckbox.checked, getSelectedPatchName(), elements.debugModeCheckbox.checked);
     elements.nextConfirmButton.textContent = t.continue;
   } else {
     document.querySelector("#modalTitle").textContent = t.confirmFlash;
@@ -1902,6 +1909,9 @@ async function init() {
   });
 
   elements.patchPartButton.addEventListener("click", () => openConfirmModal("patch-part"));
+  elements.patchFirstStageCheckbox.addEventListener("change", () => {
+    if (state.status) renderStatus(state.status);
+  });
   elements.patchVendorBootCheckbox.addEventListener("change", () => {
     if (state.status) renderStatus(state.status);
   });
@@ -1986,6 +1996,11 @@ init();
       <label class="option-check" for="debugModeCheckbox">
         <input id="debugModeCheckbox" type="checkbox" />
         <span id="lblDebugMode">调试模式（仅生成文件，不写入分区）</span>
+      </label>
+
+      <label class="option-check" for="patchFirstStageCheckbox">
+        <input id="patchFirstStageCheckbox" type="checkbox" />
+        <span id="lblPatchFirstStage">修补 first-stage（init_boot）</span>
       </label>
 
       <label class="option-check" for="patchVendorBootCheckbox">

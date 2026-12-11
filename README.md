@@ -56,10 +56,12 @@ The device must have a compatible UefiSecApp and Android loader, a mounted `qmcs
 Install `magisk_module.zip` through KernelSU, Magisk or APatch. Use the volume keys to select:
 
 1. **Language:** volume up for Chinese, volume down for English. After ten seconds the current language is retained.
-2. **Optional partition patch:** enable or skip; when enabled, choose `vendor_boot`. This choice applies to the current slot.
+2. **Optional partition patches:** independently enable or skip first-stage (`init_boot`) and `vendor_boot`. These choices apply to the current slot.
 3. **First installation:** volume up prepares the current-slot entry and places the boot files; volume down installs the OTA management module only.
 
-Replacing an existing `boot.efi` saves its previous contents as `persist/efisp/boot_backup.efi`. Installing identical contents leaves the existing backup intact. Logs and temporary files use the module's own `tmp` directory.
+Replacing an existing `boot.efi` saves its previous contents as `persist/efisp/boot_backup.efi`. Logs and temporary files use the module's own `tmp` directory.
+
+First-stage patching identifies supported ARM64 functions in stock `init` or an `init.real` preserved by a root wrapper. Other ramdisk entries and root files remain unchanged; unknown or ambiguous layouts are rejected. Debug mode saves `tmp/first_stage_a.img` or `tmp/first_stage_b.img` without writing a partition. Before a changed image is written, the full original is retained in the module's `backup/` directory; failed readback triggers restoration. Keep that backup before uninstalling or formatting Data. Uninstalling does not restore patched partitions.
 
 ### 2. Using the Toolkits
 
@@ -88,7 +90,8 @@ After an OTA completes and before rebooting, open **BL Flasher** in the module W
 | Flash To Other Slot | Patch and write the target slot's own UefiSecApp. |
 | Update qmcs | Also update BDS and the boot files. Enabled by default. |
 | Update BDS & Tools Only | Update BDS and EFI tools while retaining Android's loader and saved settings. |
-| Patch Current Slot | With Update qmcs enabled, update the current slot's UefiSecApp, qmcs and `persist/efisp` boot files, optionally including `vendor_boot`. With it disabled, patch only the selected `vendor_boot`. |
+| Patch first-stage (init_boot) | Include the selected slot's own first-stage image. Reapply after an OTA to retain the patch on new firmware. |
+| Patch Current Slot | With Update qmcs enabled, update the current slot's UefiSecApp, qmcs and `persist/efisp` boot files, optionally including first-stage and `vendor_boot`. With it disabled, patch only the selected images. |
 | Debug Mode | Generate files in module `tmp` without writing partitions. |
 
 The inactive slot uses its own TA and loader container. Files from the active slot are not copied over as a substitute. Keep **Update qmcs** enabled when the boot files need refreshing.

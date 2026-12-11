@@ -257,6 +257,8 @@ if [ "$LANG" = "zh" ]; then
   TEXT_BUSY="任务正在运行"
   TEXT_LOG_CLEARED="日志已清空"
   TEXT_PATCH_START="分区修补任务运行中"
+  TEXT_PATCH_FIRST_STAGE_START="修补 first-stage（init_boot）"
+  TEXT_PATCH_FIRST_STAGE_DONE="first-stage 修补完成"
   TEXT_PATCH_VENDORBOOT_START="修补 vendor_boot"
   TEXT_PATCH_VENDORBOOT_DONE="vendor_boot 修补完成"
   TEXT_PATCH_DEBUG_SAVE="调试模式：跳过实际刷写"
@@ -281,6 +283,8 @@ else
   TEXT_BUSY="Task running"
   TEXT_LOG_CLEARED="Log cleared"
   TEXT_PATCH_START="Partition patch task running"
+  TEXT_PATCH_FIRST_STAGE_START="Patch first-stage (init_boot)"
+  TEXT_PATCH_FIRST_STAGE_DONE="First-stage patched"
   TEXT_PATCH_VENDORBOOT_START="Patch vendor_boot"
   TEXT_PATCH_VENDORBOOT_DONE="vendor_boot patched"
   TEXT_PATCH_DEBUG_SAVE="Debug mode: skip actual flash"
@@ -449,72 +453,54 @@ validate_patch_args() (
     *) item=$remaining; remaining="" ;;
     esac
     case "$item" in
-    '' | vendor_boot=0 | vendor_boot=1 | debug=0 | debug=1 | qmcs=0 | qmcs=1) ;;
+    '' | first_stage=0 | first_stage=1 | vendor_boot=0 | vendor_boot=1 | debug=0 | debug=1 | qmcs=0 | qmcs=1) ;;
     *) write_log 'Unsupported patch option'; return 1 ;;
     esac
   done
 )
 
-exec_patch_by_args() {
+exec_patch_by_args() (
   arg_str="$1"
   slot_override="$2"
-
   validate_patch_args "$arg_str" || return 1
   hawi_platform >/dev/null || { write_log 'Unsupported platform'; return 1; }
   arg_vendor_boot=0
+  arg_first_stage=0
   arg_debug=0
   case ",$arg_str," in *,vendor_boot=1,*) arg_vendor_boot=1 ;; esac
+  case ",$arg_str," in *,first_stage=1,*) arg_first_stage=1 ;; esac
   case ",$arg_str," in *,debug=1,*) arg_debug=1 ;; esac
-  if [ "$arg_vendor_boot" != 1 ]; then
+  if [ "$arg_vendor_boot" != 1 ] && [ "$arg_first_stage" != 1 ]; then
     write_log "$TEXT_PATCH_NO_SELECTED"
     return 2
   fi
-
-  if [ -n "$slot_override" ]; then
-    target_slot_suffix="$slot_override"
-  else
-    target_slot_suffix=$(detect_current_slot)
-    [ -z "$target_slot_suffix" ] && {
-      write_log "$TEXT_NO_SLOT"
-      return 1
-    }
-  fi
+  target_slot_suffix=${slot_override:-$(detect_current_slot)}
   case "$target_slot_suffix" in _a | _b) ;; *) write_log "$TEXT_NO_SLOT"; return 1 ;; esac
   slot_letter=$(slot_suffix_to_letter "$target_slot_suffix")
-
-  if [ "$arg_debug" != "1" ]; then
-    patch_partition=$(partition_path vendor_boot "$target_slot_suffix")
-    set_partition_writable "$patch_partition" || return 1
-  fi
-
-  _old_pwd="$PWD"
-  cd "$BINDIR" || {
-    write_log "$TEXT_BIN_NOT_FOUND: $BINDIR"
-    return 1
-  }
-
-  _patch_start=$TEXT_PATCH_VENDORBOOT_START
-  _patch_done=$TEXT_PATCH_VENDORBOOT_DONE
-  set -- patch_vendor "$slot_letter"
-  write_log "$_patch_start ($TEXT_PATCH_SLOT: $target_slot_suffix)"
-  if [ "$arg_debug" = "1" ]; then
-    write_log "$TEXT_PATCH_DEBUG_SAVE"
-  else
-    if [ -x "$BINDIR/patch_tools" ]; then
-      if ! run_quiet "$TEXT_PATCH_ERR" "$BINDIR/patch_tools" "$@"; then
-        cd "$_old_pwd"
-        return 1
-      fi
-    else
-      write_log "$TEXT_BIN_NOT_FOUND: patch_tools"
-      cd "$_old_pwd"
+  if [ "$arg_first_stage" = 1 ]; then
+    write_log "$TEXT_PATCH_FIRST_STAGE_START ($TEXT_PATCH_SLOT: $target_slot_suffix)"
+    first_stage_mode=apply
+    [ "$arg_debug" != 1 ] || first_stage_mode=debug
+    if ! sh "$BINDIR/first_stage.sh" "$target_slot_suffix" "$first_stage_mode" >>"$LOG_FILE" 2>&1; then
+      write_log "$TEXT_PATCH_ERR (first-stage)"
       return 1
     fi
+    write_log "$TEXT_PATCH_FIRST_STAGE_DONE ($TEXT_PATCH_SLOT: $target_slot_suffix)"
   fi
-  write_log "$_patch_done ($TEXT_PATCH_SLOT: $target_slot_suffix)"
-
-  cd "$_old_pwd"
-}
+  if [ "$arg_vendor_boot" = 1 ]; then
+    write_log "$TEXT_PATCH_VENDORBOOT_START ($TEXT_PATCH_SLOT: $target_slot_suffix)"
+    if [ "$arg_debug" = 1 ]; then
+      write_log "$TEXT_PATCH_DEBUG_SAVE"
+    else
+      patch_partition=$(partition_path vendor_boot "$target_slot_suffix")
+      set_partition_writable "$patch_partition" || return 1
+      [ -x "$BINDIR/patch_tools" ] || { write_log "$TEXT_BIN_NOT_FOUND: patch_tools"; return 1; }
+      cd "$BINDIR" || return 1
+      run_quiet "$TEXT_PATCH_ERR" "$BINDIR/patch_tools" patch_vendor "$slot_letter" || return 1
+    fi
+    write_log "$TEXT_PATCH_VENDORBOOT_DONE ($TEXT_PATCH_SLOT: $target_slot_suffix)"
+  fi
+)
 
 run_patch() {
   arg_str="$1"
@@ -694,7 +680,7 @@ run_flash() {
     return 1
   fi
   selected_patch=0
-  case ",$patch_args," in *,vendor_boot=1,*) selected_patch=1 ;; esac
+  case ",$patch_args," in *,vendor_boot=1,* | *,first_stage=1,*) selected_patch=1 ;; esac
   if [ "$selected_patch" = 1 ]; then
     if ! exec_patch_by_args "$patch_args" "$target_slot"; then
       write_state error "$TEXT_PATCH_ERR"

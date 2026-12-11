@@ -1,5 +1,11 @@
 # 更新日志
 
+## 1.1.8
+
+- 模块安装与 WebUI 新增独立 first-stage 修补选项，支持当前槽位和 OTA 目标槽位的 init_boot。
+- 按 ARM64 ELF 函数特征修补原版 init 或 root 引导保存的 init.real，保留其他 ramdisk 文件，拒绝未知与歧义输入。
+- 写入前保存完整镜像，写后校验并在失败时恢复；调试模式只生成镜像，升级模块时保留备份。
+
 ## 1.1.7
 
 - 按骁龙 8 Elite Gen 6（SM8950）和骁龙 8 Elite Extreme Gen 6（SM8975）识别芯片平台，移除安装及后台的 PYB110 型号限制。

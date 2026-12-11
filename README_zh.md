@@ -56,10 +56,12 @@ make -C submodules/uefi build tools
 通过 KernelSU、Magisk 或 APatch 安装 `magisk_module.zip`，按音量键完成选择：
 
 1. **语言：**音量上中文，音量下英文；十秒未选择则保留当前语言。
-2. **额外分区修补：**选择启用或跳过；启用后修补当前槽位的 `vendor_boot`。
+2. **额外分区修补：**分别选择是否修补当前槽位的 first-stage（`init_boot`）与 `vendor_boot`。
 3. **是否首次安装：**音量上处理当前槽位入口并布置启动文件；音量下只安装 OTA 更新管理模块。
 
-更新已有 `boot.efi` 前会把旧内容保留为 `persist/efisp/boot_backup.efi`。重复安装相同内容时，保留已有备用文件。日志和临时文件放在模块自身的 `tmp` 目录。
+更新已有 `boot.efi` 前会把旧内容保留为 `persist/efisp/boot_backup.efi`。日志和临时文件放在模块自身的 `tmp` 目录。
+
+first-stage 按 ARM64 函数特征识别原版 `init` 或 root 引导保存的 `init.real`，保留其余 ramdisk 成员和 root 文件；未知或歧义布局会被拒绝。调试模式只生成 `tmp/first_stage_a.img` 或 `tmp/first_stage_b.img`。实际写入前，完整原镜像保存在模块 `backup/`，写后校验失败会尝试恢复。卸载模块或格式化 Data 前请另存备份；卸载不会恢复已修补分区。
 
 ### 2. 使用工具包
 
@@ -88,7 +90,8 @@ OTA 完成、重启前，打开模块 WebUI **BL Flasher**：
 | 刷写到另一槽位 | 读取目标槽位自身的 UefiSecApp，修补并写回。 |
 | 更新 qmcs | 同时更新 BDS 和启动文件，默认开启。 |
 | 仅更新BDS和工具 | 更新 BDS 与 EFI 工具，保留 Android 启动文件和菜单设置。 |
-| 修补当前槽位 | 开启“更新 qmcs”时，处理当前槽位 UefiSecApp、qmcs 和 `persist/efisp` 启动文件，可同时修补 `vendor_boot`；关闭时单独修补所选 `vendor_boot`。 |
+| 修补 first-stage（init_boot） | 同时处理所选槽位自身的 first-stage 镜像；OTA 后需要在新固件保留该补丁时重新勾选。 |
+| 修补当前槽位 | 开启“更新 qmcs”时，处理当前槽位 UefiSecApp、qmcs 和 `persist/efisp` 启动文件，可同时修补 first-stage 与 `vendor_boot`；关闭时只处理勾选的镜像。 |
 | 调试模式 | 只在模块 `tmp` 生成文件，不写入分区。 |
 
 目标槽位使用自己的 TA 和启动容器，不使用当前槽位的固件代替。启动文件需要更新时，保持“更新 qmcs”开启。
