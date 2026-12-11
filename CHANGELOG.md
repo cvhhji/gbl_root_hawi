@@ -2,9 +2,12 @@
 
 ## 1.1.8
 
+- Superfastboot 新增“返回”选项，可直接回到启动菜单并再次进入，保留关机和重启功能。
 - 模块安装与 WebUI 新增独立 first-stage 修补选项，支持当前槽位和 OTA 目标槽位的 init_boot。
 - 按 ARM64 ELF 函数特征修补原版 init 或 root 引导保存的 init.real，保留其他 ramdisk 文件，拒绝未知与歧义输入。
 - 写入前保存完整镜像，写后校验并在失败时恢复；调试模式只生成镜像，升级模块时保留备份。
+- Windows、Linux、Android 工具包自动识别 images 文件夹中的各个镜像，有文件就修补，没有就跳过；无需路径参数，boot.efi 放 efisp，uefisecapp.img 和 qmcs.img 放根目录。
+- 模块安装失败时显示后台具体错误，补充分区缺失提示。
 
 ## 1.1.7
 

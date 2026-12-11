@@ -117,7 +117,7 @@ hawi_prepare_tools() {
 }
 hawi_prepare_entry() {
   hawi_target=$1
-  hawi_block=$(hawi_node "uefisecapp$hawi_target") || return 1
+  hawi_block=$(hawi_node "uefisecapp$hawi_target") || hawi_error "Missing uefisecapp$hawi_target block device" || return 1
   HAWI_ENTRY_BEFORE=$(hawi_hash "$hawi_block") || return 1
   dd if="$hawi_block" of="$HAWI_WORK/input.img" bs=4M >/dev/null 2>&1 || return 1
   [ "$(hawi_hash "$HAWI_WORK/input.img")" = "$HAWI_ENTRY_BEFORE" ] || return 1
@@ -129,7 +129,7 @@ hawi_prepare_loader() {
   hawi_target=$1
   hawi_input="$HAWI_BY_NAME/android_esp$hawi_target"
   [ -b "$hawi_input" ] || hawi_input="$HAWI_BY_NAME/abl$hawi_target"
-  [ -b "$hawi_input" ] || return 1
+  [ -b "$hawi_input" ] || hawi_error "Missing android_esp$hawi_target or abl$hawi_target block device" || return 1
   mkdir "$HAWI_WORK/loader" || return 1
   "$MODDIR/bin/extractfv" -o "$HAWI_WORK/loader" "$hawi_input" || return 1
   "$MODDIR/bin/patch_abl" "$HAWI_WORK/loader/LinuxLoader.efi" "$HAWI_WORK/efisp/boot.efi" || return 1

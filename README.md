@@ -65,7 +65,20 @@ First-stage patching identifies supported ARM64 functions in stock `init` or an 
 
 ### 2. Using the Toolkits
 
-Extract the package for your platform. Supply the same device and firmware's UefiSecApp image and an `android_esp` container or extracted LinuxLoader EFI file:
+Extract the package for your platform and put the same device and firmware's images in its `images` folder:
+
+```text
+images/
+  uefisecapp.img
+  android_esp.img
+  qmcs.img
+```
+
+Double-click `build.bat` on Windows. On Linux, run `build.sh` with your file manager's **Run in Terminal** action. On Android, open `build.sh` with a script-capable file manager and choose **Execute**. No path arguments are needed. Each image is detected independently: present images are patched and missing images are skipped. You can supply any subset. If `android_esp.img` is absent, the launcher also accepts `abl.img`, then `LinuxLoader.efi`, in that order.
+
+Like Canoe, the loader result is `efisp/boot.efi` directly under the extracted toolkit, with `ABL_original.efi` and `patch_log.txt` at its root. UefiSecApp and qmcs results are `uefisecapp.img` and `qmcs.img` at the toolkit root. Each result is generated only when its corresponding input is present. Existing menu settings are retained. The Windows window remains open to show the result.
+
+For custom input paths, the original command-line form remains available:
 
 ```sh
 sh build.sh /path/to/uefisecapp.img /path/to/android_esp.img - /path/to/new-output
@@ -77,7 +90,7 @@ On Windows:
 build.bat C:\images\uefisecapp.img C:\images\android_esp.img - C:\images\new-output
 ```
 
-The third argument is optional `qmcs.img` input; `-` generates the qmcs file tree without rebuilding an image. The output directory must be new. Known stock and already-patched inputs are accepted and produce the same canonical patched files.
+The third argument is optional `qmcs.img` input; `-` generates the qmcs file tree without rebuilding an image. A directory explicitly supplied through arguments must be new. Known stock and already-patched inputs are accepted and produce the same canonical patched files.
 
 Outputs include `uefisecapp.img`, `qmcs/EFI/Boot/bds.efi` and `efisp/` with `boot.efi`, entries, settings and EFI tools. The toolkit generates files; installation on the device is manual. Use the module for the automated mounted-filesystem installation flow.
 
@@ -98,7 +111,7 @@ The inactive slot uses its own TA and loader container. Files from the active sl
 
 ### 4. Boot Menu and Tools
 
-BDS retains Canoe's volume-key menu and EFI application loading. `Android Tools` contains **Reboot Tools**, **BL Tools** and **ARB Tools**. Language and default-entry settings are retained across normal updates.
+BDS retains Canoe's volume-key menu and EFI application loading. In Superfastboot, select **Back** to return to the boot menu without rebooting. `Android Tools` contains **Reboot Tools**, **BL Tools** and **ARB Tools**. Language and default-entry settings are retained across normal updates.
 
 ### 5. File Reference
 

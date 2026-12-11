@@ -18,6 +18,14 @@ wait_volume_key() {
     case "$keyevent" in up | down) printf '%s\n' "$keyevent"; return ;; esac
   done
 }
+show_patch_failure() {
+  if [ -s "$MODPATH/tmp/flash.log" ]; then
+    tail -n 12 "$MODPATH/tmp/flash.log" | while IFS= read -r line || [ -n "$line" ]; do
+      ui_print "$line"
+    done
+  fi
+  abort "$T_PATCH_FAIL"
+}
 detect_default_language() {
   saved_language=$(ksud module config get user_lang 2>/dev/null)
   case "$saved_language" in zh | en) echo "$saved_language"; return ;; esac
@@ -141,7 +149,7 @@ while true; do
   case "$first_stage_key" in
   up)
     ui_print "$T_FIRST_STAGE_RUN"
-    sh "$MODPATH/bin/bl_flasher.sh" patch first_stage=1 || abort "$T_PATCH_FAIL"
+    sh "$MODPATH/bin/bl_flasher.sh" patch first_stage=1 || show_patch_failure
     ui_print "$T_FIRST_STAGE_DONE"
     break
     ;;
@@ -154,7 +162,7 @@ ui_print "$T_OPT_YES"
 ui_print "$T_OPT_NO"
 if [ "$(wait_volume_key)" = up ]; then
   ui_print "$T_OPT_RUN ($current_slot)"
-  sh "$MODPATH/bin/bl_flasher.sh" patch vendor_boot=1 || abort "$T_PATCH_FAIL"
+  sh "$MODPATH/bin/bl_flasher.sh" patch vendor_boot=1 || show_patch_failure
   ui_print "$T_OPT_DONE"
 else
   ui_print "$T_OPT_SKIP"
@@ -171,7 +179,7 @@ ui_print "$T_OTA_TIP"
 ui_print "$T_MENU"
 if [ "$(wait_volume_key)" = up ]; then
   ui_print "$T_INSTALL"
-  sh "$MODPATH/bin/bl_flasher.sh" flash install || abort "$T_PATCH_FAIL"
+  sh "$MODPATH/bin/bl_flasher.sh" flash install || show_patch_failure
 else
   ui_print "$T_UPDATE"
 fi

@@ -65,7 +65,20 @@ first-stage 按 ARM64 函数特征识别原版 `init` 或 root 引导保存的 `
 
 ### 2. 使用工具包
 
-解压对应平台的工具包，提供同一设备、同一固件的 UefiSecApp 镜像，以及 `android_esp` 容器或已提取的 LinuxLoader EFI 文件：
+解压对应平台的工具包，把同一设备、同一固件的镜像放入包内 `images` 文件夹：
+
+```text
+images/
+  uefisecapp.img
+  android_esp.img
+  qmcs.img
+```
+
+Windows 双击 `build.bat`；Linux 在文件管理器中选择“在终端运行” `build.sh`；Android 使用支持脚本的文件管理器打开 `build.sh` 并选择“执行”。均无需填写路径参数。逐个自动识别：有对应镜像就修补，没有就跳过，可以只放其中任意几个文件。没有 `android_esp.img` 时，也接受同目录的 `abl.img`，其次是已提取的 `LinuxLoader.efi`。
+
+加载器结果与 Canoe 一样，直接生成在工具包内的 `efisp/boot.efi`，原始加载器和日志放在根目录的 `ABL_original.efi`、`patch_log.txt`。`uefisecapp.img` 和 `qmcs.img` 的修补结果均放在工具包根目录，只生成有对应输入的结果。重复运行会更新这些结果，保留已有菜单设置。Windows 完成或失败后窗口都会保留，便于查看结果。
+
+需要指定其他路径时，仍可使用原有参数方式：
 
 ```sh
 sh build.sh /path/to/uefisecapp.img /path/to/android_esp.img - /path/to/new-output
@@ -77,7 +90,7 @@ Windows 使用：
 build.bat C:\images\uefisecapp.img C:\images\android_esp.img - C:\images\new-output
 ```
 
-第三个参数可指定原始或已修补的 `qmcs.img`；填写 `-` 时只生成 qmcs 文件树。输出目录必须是新目录。已识别的原厂和已修补输入均可处理，规范输出一致。
+第三个参数可指定原始或已修补的 `qmcs.img`；填写 `-` 时只生成 qmcs 文件树。通过参数指定的输出目录必须是新目录。已识别的原厂和已修补输入均可处理，规范输出一致。
 
 输出包括 `uefisecapp.img`、`qmcs/EFI/Boot/bds.efi`，以及含 `boot.efi`、入口、设置和 EFI 工具的 `efisp/`。工具包负责生成文件，设备安装需要手动完成；自动更新已挂载文件系统请使用模块。
 
@@ -98,7 +111,7 @@ OTA 完成、重启前，打开模块 WebUI **BL Flasher**：
 
 ### 4. 启动菜单与工具
 
-BDS 沿用 Canoe 的音量键菜单和 EFI 程序加载方式。`Android Tools` 下提供 **Reboot Tools、BL Tools、ARB Tools**，正常更新会保留菜单语言和默认启动项。
+BDS 沿用 Canoe 的音量键菜单和 EFI 程序加载方式。Superfastboot 中选择 **返回** 即可直接回到启动菜单，无需重启。`Android Tools` 下提供 **Reboot Tools、BL Tools、ARB Tools**，正常更新会保留菜单语言和默认启动项。
 
 ### 5. 文件说明
 
