@@ -1,64 +1,50 @@
-/*
- * Copyright (c) 2026, contributors to the canoe ABL tree.
- * SPDX-License-Identifier: BSD-3-Clause
- */
+/* Copyright (c) 2026, contributors to the canoe ABL tree.
+ * SPDX-License-Identifier: BSD-3-Clause */
 #include "SuperFbMenu.h"
+#include <Library/SfbConfigStore.h>
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
-#include <Library/MemoryAllocationLib.h>
-#include <Guid/FileInfo.h>
 
-CONST CHAR8 *gSfbStoreModuleTag = "HawiStore";
+CONST CHAR8 *gSfbStoreModuleTag = "SettingsFileStore";
 
 STATIC EFI_STATUS
 SfbFileStore (IN UINTN Slot, IN OUT CHAR8 *Record, IN BOOLEAN Write)
 {
-  EFI_HANDLE *Volumes = NULL;
-  UINTN Count = 0;
-  UINTN Index;
-  EFI_STATUS Status;
-  EFI_FILE_PROTOCOL *SettingsRoot = NULL;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *Fs = NULL;
+  EFI_FILE_PROTOCOL *Root = NULL;
   EFI_FILE_PROTOCOL *File = NULL;
-  UINT64 InfoBuffer[64];
-  UINTN InfoBytes = sizeof (InfoBuffer);
-  UINTN Bytes;
+  EFI_STATUS Status;
+  EFI_STATUS CloseStatus;
+  CHAR8 Marker[11];
+  CHAR8 Verified[SFB_STORE_SLOT_BYTES];
+  UINTN Bytes = sizeof (Marker);
+  UINT64 Size = 0;
 
-  Status = SfbLocateVolumes (&Volumes, &Count);
-  if (EFI_ERROR (Status)) return Status;
-  for (Index = 0; Index < Count; Index++) {
-    EFI_FILE_PROTOCOL *Root = NULL;
-    CHAR8 Marker[10];
-    if (!SfbIsSettingsVolume (Volumes[Index]) ||
-        EFI_ERROR (SfbOpenVolumeRoot (Volumes[Index], &Root))) continue;
-    Status = Root->Open (Root, &File, L"\\STORE.ID", EFI_FILE_MODE_READ, 0);
-    Bytes = sizeof (Marker);
-    if (!EFI_ERROR (Status) && File != NULL) {
-      Status = File->Read (File, &Bytes, Marker);
-      File->Close (File);
-      File = NULL;
-      if (!EFI_ERROR (Status) && Bytes == sizeof (Marker) &&
-          CompareMem (Marker, "HAWISTORE1", sizeof (Marker)) == 0) {
-        if (SettingsRoot != NULL) {
-          Root->Close (Root);
-          SettingsRoot->Close (SettingsRoot);
-          FreePool (Volumes);
-          return EFI_VOLUME_CORRUPTED;
-        }
-        SettingsRoot = Root;
-        Root = NULL;
-      }
-    }
-    if (Root != NULL) Root->Close (Root);
+  Status = SfbConfigStoreGetFs (&Fs, NULL);
+  if (EFI_ERROR (Status)) {
+    Status = SfbConfigStoreMount ();
+    if (!EFI_ERROR (Status)) Status = SfbConfigStoreGetFs (&Fs, NULL);
   }
-  FreePool (Volumes);
-  if (SettingsRoot == NULL) return EFI_NOT_FOUND;
-  Status = SettingsRoot->Open (SettingsRoot, &File, L"\\SETTINGS.BIN",
-                               EFI_FILE_MODE_READ | (Write ? EFI_FILE_MODE_WRITE : 0), 0);
-  SettingsRoot->Close (SettingsRoot);
+  if (EFI_ERROR (Status) || Fs == NULL) return EFI_ERROR (Status) ? Status : EFI_NOT_FOUND;
+  Status = Fs->OpenVolume (Fs, &Root);
+  if (EFI_ERROR (Status) || Root == NULL) return EFI_ERROR (Status) ? Status : EFI_DEVICE_ERROR;
+  Status = Root->Open (Root, &File, L"\\STORE.ID", EFI_FILE_MODE_READ, 0);
+  if (!EFI_ERROR (Status) && File != NULL) {
+    Status = File->Read (File, &Bytes, Marker);
+    CloseStatus = File->Close (File);
+    File = NULL;
+    if (!EFI_ERROR (Status)) Status = CloseStatus;
+    if (!EFI_ERROR (Status) && (Bytes != 10 || CompareMem (Marker, "HAWISTORE1", 10) != 0))
+      Status = EFI_VOLUME_CORRUPTED;
+  } else if (!EFI_ERROR (Status)) Status = EFI_DEVICE_ERROR;
+  if (!EFI_ERROR (Status))
+    Status = Root->Open (Root, &File, L"\\SETTINGS.BIN",
+                         EFI_FILE_MODE_READ | (Write ? EFI_FILE_MODE_WRITE : 0), 0);
+  Root->Close (Root);
   if (EFI_ERROR (Status) || File == NULL) return EFI_ERROR (Status) ? Status : EFI_DEVICE_ERROR;
-  Status = File->GetInfo (File, &gEfiFileInfoGuid, &InfoBytes, InfoBuffer);
-  if (!EFI_ERROR (Status) &&
-      ((EFI_FILE_INFO *)InfoBuffer)->FileSize != SFB_STORE_SLOT_BYTES * SFB_STORE_SLOTS)
+  Status = File->SetPosition (File, MAX_UINT64);
+  if (!EFI_ERROR (Status)) Status = File->GetPosition (File, &Size);
+  if (!EFI_ERROR (Status) && Size != SFB_STORE_SLOT_BYTES * SFB_STORE_SLOTS)
     Status = EFI_VOLUME_CORRUPTED;
   if (!EFI_ERROR (Status)) Status = File->SetPosition (File, Slot * SFB_STORE_SLOT_BYTES);
   Bytes = SFB_STORE_SLOT_BYTES;
@@ -66,9 +52,16 @@ SfbFileStore (IN UINTN Slot, IN OUT CHAR8 *Record, IN BOOLEAN Write)
     Status = Write ? File->Write (File, &Bytes, Record) : File->Read (File, &Bytes, Record);
     if (!EFI_ERROR (Status) && Bytes != SFB_STORE_SLOT_BYTES) Status = EFI_DEVICE_ERROR;
   }
-  if (!EFI_ERROR (Status) && Write) Status = File->Flush (File);
-  File->Close (File);
-  return Status;
+  if (!EFI_ERROR (Status) && Write) {
+    Status = File->Flush (File);
+    if (!EFI_ERROR (Status)) Status = File->SetPosition (File, Slot * SFB_STORE_SLOT_BYTES);
+    Bytes = sizeof (Verified);
+    if (!EFI_ERROR (Status)) Status = File->Read (File, &Bytes, Verified);
+    if (!EFI_ERROR (Status) && (Bytes != sizeof (Verified) ||
+        CompareMem (Verified, Record, sizeof (Verified)) != 0)) Status = EFI_DEVICE_ERROR;
+  }
+  CloseStatus = File->Close (File);
+  return EFI_ERROR (Status) ? Status : CloseStatus;
 }
 
 EFI_STATUS

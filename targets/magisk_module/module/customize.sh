@@ -68,11 +68,11 @@ if [ "$LANG" = zh ]; then
   T_FIRST_STAGE_ASK="是否修补 first-stage（init_boot）？"
   T_FIRST_STAGE_RUN="- 正在修补当前槽位 first-stage..."
   T_FIRST_STAGE_DONE="first-stage 修补完成"
-  T_OPT_ASK="是否修补 vendor_boot 分区？"
+  T_OPT_ASK="是否启用 oplus_secure_guard_new（vendor_boot）？仅限一加设备。"
   T_OPT_YES="音量上 = 启用修补"
   T_OPT_NO="音量下 = 跳过修补"
-  T_OPT_RUN="- 开始修补当前槽位 vendor_boot..."
-  T_OPT_DONE="vendor_boot 修补完成"
+  T_OPT_RUN="- 开始屏蔽当前槽位 oplus_secure_guard_new（vendor_boot）..."
+  T_OPT_DONE="oplus_secure_guard_new（vendor_boot）屏蔽完成"
   T_OPT_SKIP="已跳过额外修补步骤"
   T_CHOICE="请选择是否第一次安装伪回锁"
   T_YES="音量上 = 是，安装本槽入口和共享启动文件"
@@ -98,11 +98,11 @@ else
   T_FIRST_STAGE_ASK="Patch first-stage (init_boot)?"
   T_FIRST_STAGE_RUN="- Patching first-stage in the current slot..."
   T_FIRST_STAGE_DONE="First-stage patch completed"
-  T_OPT_ASK="Patch the vendor_boot partition?"
+  T_OPT_ASK="Enable oplus_secure_guard_new (vendor_boot)? OnePlus devices only."
   T_OPT_YES="Vol+ = Enable patch"
   T_OPT_NO="Vol- = Skip patch"
-  T_OPT_RUN="- Patching vendor_boot in the current slot..."
-  T_OPT_DONE="vendor_boot patch completed"
+  T_OPT_RUN="- Blocking oplus_secure_guard_new (vendor_boot) in the current slot..."
+  T_OPT_DONE="oplus_secure_guard_new (vendor_boot) blocked"
   T_OPT_SKIP="Extra patch skipped"
   T_CHOICE="Is this your first installation?"
   T_YES="Vol+ = YES: install the current-slot entry and shared boot files"
@@ -187,7 +187,11 @@ fi
 if grep -q ' /mnt/vendor/persist ' /proc/mounts && [ -s /mnt/vendor/persist/efisp/boot.efi ]; then
   settings=/mnt/vendor/persist/efisp/settings.fat
   if [ -e "$settings" ]; then
-    "$MODPATH/bin/hawi_image" check-settings "$settings" || abort "Invalid settings file; original retained"
+    if ! "$MODPATH/bin/hawi_image" check-settings "$settings"; then
+      "$MODPATH/bin/hawi_image" repair-settings "$settings" "$MODPATH/tmp/settings-repaired.fat" &&
+        "$MODPATH/bin/hawi_image" check-settings "$MODPATH/tmp/settings-repaired.fat" &&
+        mv "$MODPATH/tmp/settings-repaired.fat" "$settings" || abort "Cannot repair settings records; original retained"
+    fi
   else
     "$MODPATH/bin/hawi_image" settings "$MODPATH/tmp/settings.fat" &&
       mv "$MODPATH/tmp/settings.fat" "$settings" || abort "Cannot create settings file"

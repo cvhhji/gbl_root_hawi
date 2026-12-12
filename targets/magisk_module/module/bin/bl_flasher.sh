@@ -115,7 +115,11 @@ hawi_prepare_tools() {
     [ -s "$MODDIR/efisp/tools/$name.efi" ] && cp "$MODDIR/efisp/tools/$name.efi" "$HAWI_WORK/efisp/tools/" || return 1
   done
   if [ -e "$HAWI_DEST/settings.fat" ]; then
-    "$MODDIR/bin/hawi_image" check-settings "$HAWI_DEST/settings.fat" || return 1
+    if ! "$MODDIR/bin/hawi_image" check-settings "$HAWI_DEST/settings.fat"; then
+      "$MODDIR/bin/hawi_image" repair-settings "$HAWI_DEST/settings.fat" "$HAWI_WORK/efisp/settings.fat" &&
+        "$MODDIR/bin/hawi_image" check-settings "$HAWI_WORK/efisp/settings.fat" || return 1
+      hawi_trace "Settings records restored; existing menu files preserved"
+    fi
   else
     "$MODDIR/bin/hawi_image" settings "$HAWI_WORK/efisp/settings.fat" || return 1
   fi
@@ -277,8 +281,8 @@ if [ "$LANG" = "zh" ]; then
   TEXT_PATCH_START="分区修补任务运行中"
   TEXT_PATCH_FIRST_STAGE_START="修补 first-stage（init_boot）"
   TEXT_PATCH_FIRST_STAGE_DONE="first-stage 修补完成"
-  TEXT_PATCH_VENDORBOOT_START="修补 vendor_boot"
-  TEXT_PATCH_VENDORBOOT_DONE="vendor_boot 修补完成"
+  TEXT_PATCH_VENDORBOOT_START="屏蔽 oplus_secure_guard_new（vendor_boot）"
+  TEXT_PATCH_VENDORBOOT_DONE="oplus_secure_guard_new（vendor_boot）屏蔽完成"
   TEXT_PATCH_DEBUG_SAVE="调试模式：跳过实际刷写"
   TEXT_PATCH_NO_SELECTED="未勾选任何需要修补的分区"
   TEXT_PATCH_ERR="分区修补出错"
@@ -304,8 +308,8 @@ else
   TEXT_PATCH_START="Partition patch task running"
   TEXT_PATCH_FIRST_STAGE_START="Patch first-stage (init_boot)"
   TEXT_PATCH_FIRST_STAGE_DONE="First-stage patched"
-  TEXT_PATCH_VENDORBOOT_START="Patch vendor_boot"
-  TEXT_PATCH_VENDORBOOT_DONE="vendor_boot patched"
+  TEXT_PATCH_VENDORBOOT_START="Block oplus_secure_guard_new (vendor_boot)"
+  TEXT_PATCH_VENDORBOOT_DONE="oplus_secure_guard_new (vendor_boot) blocked"
   TEXT_PATCH_DEBUG_SAVE="Debug mode: skip actual flash"
   TEXT_PATCH_NO_SELECTED="No partition selected for patching"
   TEXT_PATCH_ERR="Partition patch error"
