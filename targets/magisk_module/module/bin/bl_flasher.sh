@@ -9,6 +9,7 @@ if [ -z "$MODDIR" ]; then
 fi
 
 . "$MODDIR/bin/operation_lock.sh" || exit 1
+. "$MODDIR/bin/device_check.sh" || exit 1
 
 export MODPATH=$MODDIR
 export BINDIR=$MODDIR/bin
@@ -26,21 +27,8 @@ hawi_error() {
   return 1
 }
 hawi_current() { case "$(getprop ro.boot.slot_suffix)" in _a) echo _a ;; _b) echo _b ;; *) return 1 ;; esac }
-hawi_platform() (
-  soc=$(getprop ro.soc.model 2>/dev/null | tr '[:lower:]' '[:upper:]')
-  case "$soc" in
-  SM8950 | SM8950-*) echo SM8950 ;;
-  SM8975 | SM8975-*) echo SM8975 ;;
-  '')
-    case "$(getprop ro.board.platform 2>/dev/null | tr '[:lower:]' '[:upper:]')" in
-    SM8950) echo SM8950 ;;
-    SM8975 | HAWI) echo SM8975 ;;
-    *) exit 1 ;;
-    esac
-    ;;
-  *) exit 1 ;;
-  esac
-)
+hawi_platform() { gbl_platform hawi; }
+
 hawi_is_installed() { [ -s "$HAWI_DEST/boot.efi" ] && { [ -s "$HAWI_MENU/EFI/Boot/bds.efi" ] || [ -s "$HAWI_MENU/EFI/Boot/BootMenu.efi" ]; }; }
 hawi_node() {
   case "$1" in qmcs | uefisecapp_a | uefisecapp_b) ;; *) return 1 ;; esac
@@ -488,6 +476,10 @@ exec_patch_by_args() (
   slot_override="$2"
   validate_patch_args "$arg_str" || return 1
   hawi_platform >/dev/null || { write_log 'Unsupported platform'; return 1; }
+  gbl_platform hawi >/dev/null || { write_log 'Unsupported chipset platform'; return 1; }
+  case ",$arg_str," in
+  *,vendor_boot=1,*) gbl_vendor_boot_supported || { write_log 'vendor_boot patch is only available on OnePlus devices'; return 1; } ;;
+  esac
   arg_vendor_boot=0
   arg_first_stage=0
   arg_debug=0

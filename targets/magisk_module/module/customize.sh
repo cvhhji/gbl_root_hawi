@@ -2,6 +2,8 @@
 
 umask 077
 . "$MODPATH/bin/operation_lock.sh" || abort "Missing operation lock"
+. "$MODPATH/bin/device_check.sh" || abort "Missing device checks"
+gbl_platform hawi >/dev/null || abort "Unsupported chipset platform"
 efi_operation_acquire || abort "Another boot component operation is running"
 trap efi_operation_release EXIT
 
